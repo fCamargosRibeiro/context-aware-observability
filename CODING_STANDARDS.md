@@ -82,6 +82,7 @@ Os source sets são configurados no Gradle e ligados à task `check`.
 ### Nomes e estrutura
 
 - Método: `given<Context>_when<Action>_then<Outcome>`, por exemplo `givenMissingHeader_whenRequestArrives_thenGeneratesCorrelationId`.
+  - Exceção: dentro de uma classe `@Nested` chamada `Given<Context>`, o método fica `when<Action>_then<Outcome>`, porque o contexto já está no nome da classe. O relatório do JUnit mostra `Given<Context> > when<Action>_then<Outcome>`. Aprovada pelo mantenedor em 2026-12-05.
 - Classe: `<Subject>Test`, `<Subject>IntegrationTest`, `<Subject>ComponentTest`.
 - Corpo com blocos `// given`, `// when`, `// then`.
 

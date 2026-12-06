@@ -11,7 +11,11 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import io.github.fcamargosribeiro.observability.context.api.ContextActivationListener;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.context.TestPropertySource;
@@ -136,12 +140,56 @@ class CorrelationIdComponentTest {
         }
     }
 
+    // Achado 4 da revisão de 2026-12-05: ContextActivationListener é público, e a aplicação pode declarar o seu
+    @Nested
+    @Import(GivenApplicationDeclaresItsOwnActivationListener.ApplicationListenerConfiguration.class)
+    class GivenApplicationDeclaresItsOwnActivationListener {
+
+        @Autowired
+        private MockMvc mvc;
+
+        @Test
+        void whenRequestIsProcessed_thenContextStartsAndLogsAndResponseShareGeneratedId() throws Exception {
+            // given: um bean ContextActivationListener da aplicação, além da projeção no MDC do starter
+
+            // when
+            MvcResult result = mvc.perform(get("/probe")).andReturn();
+
+            // then
+            String responseHeader = result.getResponse().getHeader("X-Correlation-Id");
+            assertThat(responseHeader).matches(UUID_V4);
+            assertThat(logs.mdcValues("correlationId")).containsExactly(responseHeader);
+        }
+
+        @TestConfiguration(proxyBeanMethods = false)
+        static class ApplicationListenerConfiguration {
+
+            @Bean
+            ContextActivationListener applicationListener() {
+                return activated -> () -> { };
+            }
+        }
+    }
+
     @Nested
     @TestPropertySource(properties = "context-aware.correlation.trust-inbound=true")
     class GivenTrustInboundEnabled {
 
         @Autowired
         private MockMvc mvc;
+
+        // CA-17 (seam 1)
+        @Test
+        void whenEndpointOpensNestedScopeB_thenEventsFollowTheActiveScopeABA() throws Exception {
+            // given
+            var request = get("/probe/nested").header("X-Correlation-Id", "A");
+
+            // when
+            mvc.perform(request).andReturn();
+
+            // then
+            assertThat(logs.mdcValues("correlationId")).containsExactly("A", "B", "A");
+        }
 
         // CA-02
         @Test
@@ -232,6 +280,7 @@ class CorrelationIdComponentTest {
                 assertThat(diagnostic.getLevel()).isEqualTo(Level.DEBUG);
                 assertThat(diagnostic.getFormattedMessage()).contains("REPEATED").doesNotContain(FORGED_MARKER);
                 assertThat(diagnostic.getMDCPropertyMap()).containsEntry("correlationId", newId);
+                assertThat(diagnostic.getMDCPropertyMap().values()).noneMatch(value -> value.contains(FORGED_MARKER));
             });
         }
 
@@ -258,6 +307,7 @@ class CorrelationIdComponentTest {
                 assertThat(diagnostic.getLevel()).isEqualTo(Level.DEBUG);
                 assertThat(diagnostic.getFormattedMessage()).contains("REPEATED").doesNotContain(FORGED_MARKER);
                 assertThat(diagnostic.getMDCPropertyMap()).containsEntry("correlationId", newId);
+                assertThat(diagnostic.getMDCPropertyMap().values()).noneMatch(value -> value.contains(FORGED_MARKER));
             });
         }
     }

@@ -1,5 +1,6 @@
 package io.github.fcamargosribeiro.observability.integration.webmvc;
 
+import io.github.fcamargosribeiro.observability.context.api.ContextActivationListener;
 import io.github.fcamargosribeiro.observability.context.api.ContextScope;
 import io.github.fcamargosribeiro.observability.context.api.ExecutionContext;
 import io.github.fcamargosribeiro.observability.correlation.api.CorrelationIdResolution;
@@ -10,7 +11,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.MDC;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -19,23 +19,26 @@ import java.util.Enumeration;
 import java.util.List;
 
 /**
- * Filtro de entrada: resolve o Correlation ID, abre o escopo de contexto, projeta o ID no MDC e grava o header
- * de resposta antes da cadeia. Ao sair, restaura o valor anterior da chave própria (ADR-0001).
+ * Filtro de entrada: resolve o Correlation ID, abre o escopo de contexto com o listener de projeção (o adaptador
+ * {@code mdc}) e grava o header de resposta antes da cadeia. Ao sair, o fechamento do escopo restaura o contexto e
+ * a projeção anteriores (ADR-0001, ADR-0010).
  * Não roda de novo no async dispatch (padrão do {@link OncePerRequestFilter}).
  */
 class CorrelationFilter extends OncePerRequestFilter {
 
     static final String HEADER = "X-Correlation-Id";
-    static final String MDC_KEY = "correlationId";
 
     private static final Logger LOG = LoggerFactory.getLogger(CorrelationFilter.class);
 
     private final CorrelationIdResolver resolver;
+    private final ContextActivationListener projection;
     private final boolean returnInResponse;
     private final boolean trustInbound;
 
-    CorrelationFilter(CorrelationIdResolver resolver, boolean returnInResponse, boolean trustInbound) {
+    CorrelationFilter(CorrelationIdResolver resolver, ContextActivationListener projection,
+                      boolean returnInResponse, boolean trustInbound) {
         this.resolver = resolver;
+        this.projection = projection;
         this.returnInResponse = returnInResponse;
         this.trustInbound = trustInbound;
     }
@@ -46,9 +49,7 @@ class CorrelationFilter extends OncePerRequestFilter {
         CorrelationIdResolution resolution = resolver.resolve(receivedValues(request), trustInbound);
         String correlationId = resolution.correlationId();
 
-        String previousMdcValue = MDC.get(MDC_KEY);
-        try (ContextScope scope = ExecutionContext.empty().withCorrelationId(correlationId).open()) {
-            MDC.put(MDC_KEY, correlationId);
+        try (ContextScope scope = ExecutionContext.empty().withCorrelationId(correlationId).open(projection)) {
             // Depois da projeção no MDC, para o diagnóstico sair com o novo ID. Nunca registra o valor recebido.
             resolution.rejectionReason().ifPresent(reason ->
                     LOG.debug("Inbound correlation ID rejected ({}); a new one was generated", reason));
@@ -56,12 +57,6 @@ class CorrelationFilter extends OncePerRequestFilter {
                 response.setHeader(HEADER, correlationId);
             }
             chain.doFilter(request, response);
-        } finally {
-            if (previousMdcValue == null) {
-                MDC.remove(MDC_KEY);
-            } else {
-                MDC.put(MDC_KEY, previousMdcValue);
-            }
         }
     }
 

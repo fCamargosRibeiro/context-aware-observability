@@ -1,5 +1,6 @@
 package io.github.fcamargosribeiro.observability.context.api;
 
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -39,6 +40,14 @@ public final class ExecutionContext {
      * Torna este contexto o ativo na thread atual. Fechar o escopo devolvido restaura o contexto anterior.
      */
     public ContextScope open() {
-        return ContextStorage.activate(this);
+        return ContextStorage.activate(this, null);
+    }
+
+    /**
+     * Como {@link #open()}, registrando um listener que é avisado desta ativação e de toda ativação de escopo aberto
+     * dentro deste, na mesma thread.
+     */
+    public ContextScope open(ContextActivationListener listener) {
+        return ContextStorage.activate(this, Objects.requireNonNull(listener, "listener"));
     }
 }

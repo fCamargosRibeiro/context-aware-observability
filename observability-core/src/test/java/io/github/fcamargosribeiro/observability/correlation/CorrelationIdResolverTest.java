@@ -9,10 +9,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class CorrelationIdResolverTest {
 
@@ -50,6 +52,96 @@ class CorrelationIdResolverTest {
         assertThat(resolution.outcome()).isEqualTo(Outcome.GENERATED_REJECTED);
         assertThat(resolution.rejectionReason()).contains(RejectionReason.REPEATED);
         assertThat(resolution.correlationId()).matches(UUID_V4);
+    }
+
+    // CA-07 (seam 2): sem confiança, qualquer entrada é ignorada
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("anyReceivedValues")
+    void givenTrustInboundDisabled_whenResolved_thenGeneratesUntrustedUuidWithoutReason(
+            String description, List<String> received) {
+        // given: confiança desligada
+
+        // when
+        CorrelationIdResolution resolution = resolver.resolve(received, false);
+
+        // then
+        assertThat(resolution.outcome()).isEqualTo(Outcome.GENERATED_UNTRUSTED);
+        assertThat(resolution.rejectionReason()).isEmpty();
+        assertThat(resolution.correlationId()).matches(UUID_V4);
+    }
+
+    // CA-05 (seam 2): header ausente, vazio ou só com espaços ASCII
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("absentValues")
+    void givenTrustInboundAndNoUsableValue_whenResolved_thenGeneratesAbsentUuidWithoutReason(
+            String description, List<String> received) {
+        // given: confiança ligada e nenhum valor utilizável
+
+        // when
+        CorrelationIdResolution resolution = resolver.resolve(received, true);
+
+        // then
+        assertThat(resolution.outcome()).isEqualTo(Outcome.GENERATED_ABSENT);
+        assertThat(resolution.rejectionReason()).isEmpty();
+        assertThat(resolution.correlationId()).matches(UUID_V4);
+    }
+
+    // CA-06 (seam 2): duas linhas, verificadas antes do conteúdo (RF-04)
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("repeatedValues")
+    void givenTrustInboundAndTwoValues_whenResolved_thenRejectsAsRepeated(String description, List<String> received) {
+        // given: confiança ligada e duas linhas do header
+
+        // when
+        CorrelationIdResolution resolution = resolver.resolve(received, true);
+
+        // then
+        assertThat(resolution.outcome()).isEqualTo(Outcome.GENERATED_REJECTED);
+        assertThat(resolution.rejectionReason()).contains(RejectionReason.REPEATED);
+        assertThat(resolution.correlationId()).matches(UUID_V4);
+    }
+
+    static Stream<Arguments> anyReceivedValues() {
+        return Stream.of(
+                Arguments.of("nenhum valor", List.of()),
+                Arguments.of("valor válido", List.of("abc-123.X_9")),
+                Arguments.of("valor inválido", List.of("abc\u0001")),
+                Arguments.of("valor repetido", List.of("abc", "def")));
+    }
+
+    static Stream<Arguments> absentValues() {
+        return Stream.of(
+                Arguments.of("nenhum valor", List.of()),
+                Arguments.of("valor vazio", List.of("")),
+                Arguments.of("só espaços ASCII", List.of("   ")));
+    }
+
+    static Stream<Arguments> repeatedValues() {
+        return Stream.of(
+                Arguments.of("valores distintos", List.of("id-1", "id-2")),
+                Arguments.of("valores iguais", List.of("id-1", "id-1")),
+                Arguments.of("ambos vazios", List.of("", "")),
+                Arguments.of("quantidade antes do conteúdo", List.of("abc\u0001", "def")));
+    }
+
+    // Achado 4 da revisão de 2026-12-04: entrada nula é erro de quem chama, com ou sem confiança
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("nullInputs")
+    void givenNullInput_whenResolved_thenIsRefusedRegardlessOfTrust(
+            String description, List<String> received, boolean trustInbound) {
+        // given: lista nula ou com elemento nulo
+
+        // when / then
+        assertThatThrownBy(() -> resolver.resolve(received, trustInbound)).isInstanceOf(NullPointerException.class);
+    }
+
+    static Stream<Arguments> nullInputs() {
+        return Stream.of(
+                Arguments.of("lista nula, com confiança", null, true),
+                Arguments.of("lista nula, sem confiança", null, false),
+                Arguments.of("elemento nulo, com confiança", Arrays.asList((String) null), true),
+                Arguments.of("elemento nulo, sem confiança", Arrays.asList((String) null), false),
+                Arguments.of("elemento nulo junto de um válido, sem confiança", Arrays.asList("abc", null), false));
     }
 
     // CA-04

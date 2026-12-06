@@ -51,4 +51,16 @@ Comando: `.\gradlew.bat check --rerun-tasks`. Resultado: `BUILD SUCCESSFUL in 7s
 
 Após os achados 1 e 2 da revisão de 2026-12-04 (RF-06 e vírgula no RF-04): `.\gradlew.bat check --rerun-tasks`, `BUILD SUCCESSFUL in 5s`, 40 testes, 0 falhas, 0 erros.
 
+### Correções dos achados 3 a 7 da revisão de 2026-12-04 (feitas em 2026-12-05)
+
+| Achado | Mudança | Teste e ciclo |
+|---|---|---|
+| 3 (estados inválidos do `CorrelationIdResolution`) | Construtor compacto: componente nulo lança `NullPointerException` com o nome do campo; motivo presente fora de `GENERATED_REJECTED`, ou ausente nele, lança `IllegalArgumentException` | `CorrelationIdResolutionTest.givenInconsistentState_…` (seam 2, 6 casos: ID, resultado ou motivo nulos; `ACCEPTED` com motivo; `GENERATED_ABSENT` com motivo; `GENERATED_REJECTED` sem motivo): RED nos 6 (nenhuma exceção) → GREEN |
+| 4 (entrada nula no `resolve`) | `resolve` recusa lista nula e elemento nulo com `Objects.requireNonNull` antes de qualquer verificação, com ou sem confiança; contrato no Javadoc (header ausente é lista vazia). Opção aprovada pelo mantenedor: recusar em vez de tratar como ausente | `CorrelationIdResolverTest.givenNullInput_…` (5 casos): RED nos 3 sem confiança (UUID gerado); os 2 com confiança já passavam pelo NPE acidental do achado → GREEN com falha explícita |
+| 5 (MDC no teste do CA-06) | Os dois testes do CA-06 (duas linhas e vírgula) verificam que nenhum valor do MDC do diagnóstico contém o marcador, como o CA-03 já fazia | Linha temporária no `CorrelationFilter` pondo os valores recebidos no MDC: com o teste antigo, os 4 casos passaram; com o novo, falharam distintos, iguais e vírgula ("ambos vazios" não tem marcador). Linha removida |
+| 6 (cobertura do core) | `CorrelationIdResolverTest`: `givenTrustInboundDisabled_…` (4 casos, `GENERATED_UNTRUSTED`), `givenTrustInboundAndNoUsableValue_…` (3 casos, `GENERATED_ABSENT`), `givenTrustInboundAndTwoValues_…` (4 casos, `REPEATED`, inclusive `abc\u0001` + `def` para a quantidade antes do conteúdo) | Sem RED: o comportamento já existia e só era testado na borda HTTP. Três mutações temporárias no resolver, todas detectadas: sem confiança devolvendo `GENERATED_ABSENT` (os 4 casos sem confiança), sem a verificação de vazio (`""` e `"   "`), conteúdo antes da quantidade (ambos vazios e quantidade antes do conteúdo nas duas linhas, e os 5 casos da vírgula). Arquivo restaurado a partir de cópia |
+| 7 (nomes de teste) | Sem mudança nos testes: a §3 do `CODING_STANDARDS.md` passou a admitir `when<Action>_then<Outcome>` em métodos de classes `@Nested` `Given<Context>` (aprovado pelo mantenedor em 2026-12-05). Os métodos aninhados existentes já seguem esse padrão | — |
+
+Comando: `.\gradlew.bat check --rerun-tasks`. Resultado: `BUILD SUCCESSFUL in 6s`, 73 testes, 0 falhas, 0 erros. Inclui os testes do ticket 03 e das correções da revisão dele; deste ticket são novos os 6 do achado 3, os 5 do achado 4 e os 11 do achado 6.
+
 ## Comments

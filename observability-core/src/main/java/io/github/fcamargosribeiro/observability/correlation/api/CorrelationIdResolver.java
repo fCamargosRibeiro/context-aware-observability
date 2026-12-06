@@ -4,6 +4,7 @@ import io.github.fcamargosribeiro.observability.correlation.api.CorrelationIdRes
 import io.github.fcamargosribeiro.observability.correlation.api.CorrelationIdResolution.RejectionReason;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -18,12 +19,18 @@ public final class CorrelationIdResolver {
     private static final Pattern ALLOWED_FORMAT = Pattern.compile("[A-Za-z0-9._-]+");
 
     /**
-     * @param receivedValues todos os valores recebidos no header de correlação (zero, um ou vários)
+     * @param receivedValues todos os valores recebidos no header de correlação (zero, um ou vários); nem a lista
+     *                       nem seus elementos podem ser nulos, e um header ausente é uma lista vazia
      * @param trustInbound   se a configuração confia em IDs vindos de fora; com {@code false}, os valores
      *                       recebidos são ignorados
      * @return o Correlation ID e como ele foi obtido; um ID gerado é um UUID v4 em texto canônico minúsculo
+     * @throws NullPointerException se a lista ou algum elemento for nulo, com ou sem confiança
      */
     public CorrelationIdResolution resolve(List<String> receivedValues, boolean trustInbound) {
+        Objects.requireNonNull(receivedValues, "receivedValues");
+        for (String value : receivedValues) {
+            Objects.requireNonNull(value, "receivedValues must not contain null");
+        }
         if (!trustInbound) {
             return generated(Outcome.GENERATED_UNTRUSTED);
         }
