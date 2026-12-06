@@ -51,6 +51,11 @@ testing {
                 implementation(platform("org.springframework.boot:spring-boot-dependencies:$springBootVersion"))
                 implementation("org.springframework.boot:spring-boot-starter-webmvc")
                 implementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+                // CA-09: cadeia real do Spring Security na aplicação de teste.
+                implementation("org.springframework.boot:spring-boot-starter-security")
+                // CA-16: Micrometer Tracing com o bridge OTel e a observação HTTP do Boot (spec, Further Notes).
+                implementation("io.micrometer:micrometer-tracing-bridge-otel")
+                implementation("org.springframework.boot:spring-boot-micrometer-tracing-opentelemetry")
                 implementation("org.assertj:assertj-core")
             }
         }

@@ -64,6 +64,17 @@ class ProbeController {
 
     static final String APP_DEFINED_ID = "app-defined-id";
 
+    /**
+     * Lê o {@code X-Correlation-Id} já gravado na resposta ao entrar, substitui-o por {@code app-value} e devolve o
+     * valor lido (CA-11).
+     */
+    @GetMapping("/probe/replace-header")
+    String replaceHeader(HttpServletResponse response) {
+        String observedOnEntry = response.getHeader("X-Correlation-Id");
+        response.setHeader("X-Correlation-Id", "app-value");
+        return observedOnEntry;
+    }
+
     /** Registra um evento e lança uma exceção que nenhum handler da aplicação trata. */
     @GetMapping("/probe/fail")
     void fail() {
