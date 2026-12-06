@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Propagar o Correlation ID do escopo ativo pelo RestClient

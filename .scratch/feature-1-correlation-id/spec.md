@@ -1,4 +1,4 @@
-Approved: 2026-11-29
+Approved: 2026-12-04
 Status: ready-for-agent
 
 # SPEC-001: Correlation ID de ponta a ponta, com escopo de contexto seguro
@@ -6,10 +6,10 @@ Status: ready-for-agent
 - **ID:** SPEC-001
 - **Feature:** 1 (`docs/architecture.md` §8)
 - **Status da spec:** APPROVED
-- **ADRs relacionados:** ADR-0001, ADR-0002, ADR-0005, ADR-0006, ADR-0007
+- **ADRs relacionados:** ADR-0001, ADR-0002, ADR-0005, ADR-0006, ADR-0007, ADR-0010
 - **Decisões de base:** `docs/architecture.md` §9 (itens 1 a 6)
 
-> `ready-for-agent` **não** autoriza implementação. É preciso a linha `Approved: <data>` escrita pelo mantenedor no topo deste arquivo (regra 1 do `AGENTS.md`). Esta revisão consolida as propostas para avaliação do mantenedor.
+> `ready-for-agent` **não** autoriza implementação. É preciso a linha `Approved: <data>` escrita pelo mantenedor no topo deste arquivo (regra 1 do `AGENTS.md`).
 
 ## Problem Statement
 
@@ -25,7 +25,7 @@ O desenvolvedor quer adicionar uma dependência e ter tudo isso resolvido, sem e
 
 O starter atribui um Correlation ID ao processamento síncrono de cada requisição Spring MVC. Por padrão, gera um UUID v4 mesmo quando o cliente envia um ID válido. Um serviço que recebe tráfego de origem confiável pode habilitar `context-aware.correlation.trust-inbound=true` para preservar um ID válido.
 
-O contexto de execução é a fonte do ID. Enquanto o filtro atende a requisição, o starter projeta o ID no MDC dos eventos de log. A aplicação escolhe o formato de saída que exibe esse campo. Por padrão, o cliente recebe o mesmo ID no header da resposta, inclusive em erros. Ao sair do filtro, o starter restaura o contexto e o valor anterior da chave no MDC, inclusive após exceção.
+O contexto de execução é a fonte do ID. Enquanto o filtro atende a requisição, o starter projeta o ID no MDC dos eventos de log. A aplicação escolhe o formato de saída que exibe esse campo. Por padrão, o cliente recebe o mesmo ID no header da resposta, inclusive em erros. Os eventos registrados enquanto o contêiner encaminha a requisição para a página de erro trazem o mesmo ID. Ao sair do filtro, o starter restaura o contexto e o valor anterior da chave no MDC, inclusive após exceção.
 
 ## User Stories
 
@@ -120,6 +120,8 @@ Na borda HTTP (seam 1), o `ListAppender` captura o contexto de cada evento no mo
 | CA-22 | Dado o servidor embarcado e um endpoint que registra um evento e lança uma exceção não tratada, quando o cliente HTTP faz a chamada, então recebe a resposta final 500 com o mesmo ID registrado no evento | 1 (servidor embarcado) | 6 | RF-01, RF-07, RF-08 |
 | CA-23 | Dado o JAR do starter, quando se lê `META-INF/spring-configuration-metadata.json`, então as cinco propriedades da tabela de configuração têm nome, tipo, descrição e valor padrão correspondentes ao contrato | Artefato do starter | 31 | RNF-07 |
 | CA-24 | Dado o `payment-service` com o formato de log do exemplo, quando se executa a chamada documentada no README, então a linha emitida pelo endpoint mostra o mesmo Correlation ID recebido no header da resposta | Exemplo | 4, 32 | RF-07, RF-08, RF-13 |
+| CA-25 | Dado o servidor embarcado e um endpoint que registra um evento e lança uma exceção não tratada, quando o contêiner encaminha a requisição para a página de erro, então os eventos registrados nesse encaminhamento trazem o mesmo `correlationId` do evento do endpoint e do header da resposta 500, com `trust-inbound` desligado e ligado | 1 (servidor embarcado) | 6 | RF-01, RF-07, RF-08 |
+| CA-26 | Dado um escopo `A` com `B` aninhado e `C` aninhado em `B`: quando `B` é fechado duas vezes, o segundo fechamento não altera o contexto atual. Quando `B` é fechado com `C` aberto, o contexto atual volta a `A` e o fechamento posterior de `C` não o altera. Quando um escopo é fechado em uma thread diferente da que o abriu, o fechamento lança `IllegalStateException` e não altera o contexto de nenhuma das threads | 2 | 26, 28 | RF-10 |
 
 ## Casos de erro
 
@@ -148,6 +150,7 @@ Valem também:
 - `context` (core), com `api` `ExecutionContext` e `ContextScope`:
   - o contexto de execução é imutável;
   - abrir um escopo com um novo contexto devolve um `ContextScope`, e fechá-lo restaura o anterior;
+  - fechar um escopo de novo não tem efeito; fechar um escopo com escopos internos ainda abertos encerra também esses internos e restaura o contexto anterior a ele; fechar em outra thread lança `IllegalStateException` sem alterar contexto (CA-26);
   - o contexto atual pode ser consultado a qualquer momento e fica vazio fora de escopo;
   - o armazenamento é por thread, sem herança entre threads, e fica pronto para virar `ThreadLocalAccessor` (RNF-04).
 - `correlation` (core), com `api` `CorrelationIdResolver`:
@@ -158,6 +161,7 @@ Valem também:
 - `mdc` (starter, interno): acompanha o escopo ativo durante a requisição, inclusive quando a aplicação abre e fecha escopos aninhados pela API do core. Projeta o ID no MDC e restaura a chave conforme RF-07.
 - `integration.webmvc` (starter, interno):
   - filtro de entrada que roda uma vez por requisição e não roda de novo no async dispatch;
+  - também atende o encaminhamento do contêiner para a página de erro, reaproveitando o ID já resolvido na requisição, sem resolver de novo (CA-25);
   - registrar o filtro servlet em `Ordered.HIGHEST_PRECEDENCE + 2`. Com as ordens padrão do Boot 4.1.3, a observação HTTP abre o span antes da correlação e o Spring Security executa depois. Se a aplicação personalizar a ordem desses filtros, ela deve preservar essa relação para obter o mesmo comportamento.
   - sequência: resolve o ID, abre o escopo, projeta no MDC, grava o header de resposta, segue pela cadeia e fecha tudo no `finally`.
   - o `RequestBodyAdvice` **não** entra nesta feature; ele é da feature 3.
@@ -190,12 +194,12 @@ Documentar instalação, propriedades e limitação ao processamento síncrono. 
   - no seam 2, o retorno do `api` do core.
 
   Detalhes internos não são verificados. `MDC.get` direto não é usado, porque o adaptador `mdc` é verificado pelo log (`CODING_STANDARDS.md` §6).
-- **Seam 1 (borda HTTP):** suíte de componente do starter (`src/test-component/`). Uma aplicação de teste mínima com a auto-configuração real e um controller que registra log, exercitada pelo `MockMvc`. Para o CA-22, a mesma suíte usa um cliente HTTP contra servidor embarcado e observa o 500 entregue pelo contêiner.
+- **Seam 1 (borda HTTP):** suíte de componente do starter (`src/test-component/`). Uma aplicação de teste mínima com a auto-configuração real e um controller que registra log, exercitada pelo `MockMvc`. Para os CAs 22 e 25, a mesma suíte usa um cliente HTTP contra servidor embarcado e observa o 500 entregue pelo contêiner e os eventos do encaminhamento para a página de erro.
   - No CA-14, o executor de uma thread emite um evento logo após cada chamada, inclusive no caminho de exceção, com o appender ainda ativo. Isso permite conferir tanto a remoção da chave quanto a restauração de um valor preexistente.
   - A concorrência usa latch ou barreira com timeout, sem `sleep`.
   - No CA-16, a fixture de MockMvc envolve a cadeia delegada pelo filtro real de observação HTTP. Antes de delegar à correlação, lê os IDs do span ativo. No retorno dessa cadeia, emite o evento de verificação ainda dentro da chamada do filtro de observação. O appender permanece ativo até esse evento. As variantes de configuração usam propriedades de teste.
-  - Cobre CA-01 a CA-03, CA-05 a CA-17 e CA-22.
-- **Seam 2 (`api` do core):** testes unitários sem Spring em `src/test/` do core. Cobre CA-03 (tabela de formatos), CA-04, CA-17, CA-18 e CA-19.
+  - Cobre CA-01 a CA-03, CA-05 a CA-17, CA-22 e CA-25.
+- **Seam 2 (`api` do core):** testes unitários sem Spring em `src/test/` do core. Cobre CA-03 (tabela de formatos), CA-04, CA-17, CA-18, CA-19 e CA-26.
 - **Inicialização (CA-20):** iniciar o contexto servlet com as variantes de propriedades e inspecionar a presença de beans do starter. O CA-13 cobre o efeito observável ao atender requisições com o starter desabilitado.
 - **Artefato (CA-23) e exemplo (CA-24):** inspecionar a metadata empacotada do starter e verificar a saída formatada do `payment-service` com a chamada do README.
 - **Arquitetura:** teste ArchUnit na suíte unitária (CA-21).

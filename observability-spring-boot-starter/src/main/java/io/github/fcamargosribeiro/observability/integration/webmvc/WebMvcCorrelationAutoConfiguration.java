@@ -1,0 +1,33 @@
+package io.github.fcamargosribeiro.observability.integration.webmvc;
+
+import io.github.fcamargosribeiro.observability.autoconfigure.api.ContextAwareProperties;
+import io.github.fcamargosribeiro.observability.correlation.api.CorrelationIdResolver;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.core.Ordered;
+
+/**
+ * Registra o filtro de correlação em aplicações web servlet.
+ * Pública apenas porque o Spring exige; não faz parte da API suportada.
+ */
+@AutoConfiguration
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+@EnableConfigurationProperties(ContextAwareProperties.class)
+public class WebMvcCorrelationAutoConfiguration {
+
+    /**
+     * Depois da observação HTTP do Micrometer ({@code HIGHEST_PRECEDENCE + 1}) e antes do Spring Security.
+     */
+    static final int FILTER_ORDER = Ordered.HIGHEST_PRECEDENCE + 2;
+
+    @Bean
+    FilterRegistrationBean<CorrelationFilter> contextAwareCorrelationFilter(ContextAwareProperties properties) {
+        var filter = new CorrelationFilter(new CorrelationIdResolver(), properties.correlation().returnInResponse());
+        var registration = new FilterRegistrationBean<>(filter);
+        registration.setOrder(FILTER_ORDER);
+        return registration;
+    }
+}

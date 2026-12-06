@@ -4,7 +4,7 @@
 
 ## Revisão após o primeiro spike
 
-O mantenedor escolheu o interceptor único no `RestClient.Builder` auto-configurado, com ou sem tracing, e a falha de inicialização por colisão do header com `remote-fields` (comparação sem distinguir caixa). Esta revisão substitui a seleção entre baggage e interceptor, o registro e a reescrita do campo de correlação nas decisões iniciais abaixo. Continuam válidas a política de destino da F2.2 e a precedência da aplicação na F2.7. O ADR-0002 registra a escolha. O ADR-0009 incorpora o resultado do [ticket 02](issues/02-spike-interceptor-restclient.md) (F2.14) e aguarda aceite do mantenedor. F2.8, F2.9 e F2.12 têm trechos substituídos, marcados na tabela.
+O mantenedor escolheu o interceptor único no `RestClient.Builder` auto-configurado, com ou sem tracing, e a falha de inicialização por colisão do header com `remote-fields` (comparação sem distinguir caixa). Esta revisão substitui a seleção entre baggage e interceptor, o registro e a reescrita do campo de correlação nas decisões iniciais abaixo. Continuam válidas a política de destino da F2.2 e a precedência da aplicação na F2.7. O ADR-0002 registra a escolha. O ADR-0009 incorpora o resultado do [ticket 02](issues/02-spike-interceptor-restclient.md) (F2.14) e foi aceito pelo mantenedor em 2026-12-04. F2.8, F2.9 e F2.12 têm trechos substituídos, marcados na tabela.
 
 ## Decisões iniciais que orientaram o ticket 01
 

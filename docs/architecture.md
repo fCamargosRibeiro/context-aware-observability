@@ -100,7 +100,8 @@ Regras:
 | 0006 | Biblioteca agnóstica de domínio |
 | 0007 | Java 25 e Spring Boot 4.1.x |
 | 0008 | Correlation ID em chamadas do RestClient a destinos internos e terceiros |
-| 0009 | Propagar o Correlation ID do escopo ativo pelo `RestClient`, preservando o header explícito da aplicação; baggage W3C recebido é limitação aceita (**proposto**) |
+| 0009 | Propagar o Correlation ID do escopo ativo pelo `RestClient`, preservando o header explícito da aplicação; baggage W3C recebido é limitação aceita |
+| 0010 | Fechar um `ContextScope` desempilha os escopos internos e é idempotente; em outra thread, lança exceção |
 
 ## 8. Mapa de features
 

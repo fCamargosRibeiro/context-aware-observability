@@ -1,0 +1,19 @@
+package io.github.fcamargosribeiro.observability.autoconfigure.api;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
+
+/**
+ * Propriedades {@code context-aware.*}: contrato público de configuração do starter.
+ *
+ * @param correlation configuração do Correlation ID
+ */
+@ConfigurationProperties("context-aware")
+public record ContextAwareProperties(@DefaultValue Correlation correlation) {
+
+    /**
+     * @param returnInResponse devolve o Correlation ID no header de resposta (padrão {@code true})
+     */
+    public record Correlation(@DefaultValue("true") boolean returnInResponse) {
+    }
+}
