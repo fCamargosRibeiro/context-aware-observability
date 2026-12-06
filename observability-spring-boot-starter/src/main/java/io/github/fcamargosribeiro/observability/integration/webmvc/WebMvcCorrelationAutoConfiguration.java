@@ -3,6 +3,7 @@ package io.github.fcamargosribeiro.observability.integration.webmvc;
 import io.github.fcamargosribeiro.observability.autoconfigure.api.ContextAwareProperties;
 import io.github.fcamargosribeiro.observability.context.api.ContextActivationListener;
 import io.github.fcamargosribeiro.observability.correlation.api.CorrelationIdResolver;
+import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -35,6 +36,8 @@ public class WebMvcCorrelationAutoConfiguration {
                 correlation.returnInResponse(), correlation.trustInbound());
         var registration = new FilterRegistrationBean<>(filter);
         registration.setOrder(FILTER_ORDER);
+        // ERROR: o encaminhamento para a página de erro mantém o ID da requisição (CA-25). ASYNC fica fora (feature 5).
+        registration.setDispatcherTypes(DispatcherType.REQUEST, DispatcherType.ERROR);
         return registration;
     }
 }

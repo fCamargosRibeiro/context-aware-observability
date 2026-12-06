@@ -77,6 +77,9 @@ Regras:
 4. A aplicação processa a requisição. Os logs trazem o `correlationId`.
 5. A resposta sai com o header do ID.
 6. O escopo fecha e restaura o contexto e o MDC anteriores, inclusive em caso de exceção.
+7. Se uma exceção não tratada leva o contêiner a encaminhar para a página de erro (dispatch `ERROR`), o filtro roda de novo. Ele reabre o escopo com o ID guardado num atributo da requisição no passo 1, sem resolver de novo e sem novo diagnóstico, e repõe o header de resposta se ele tiver sido limpo (ex.: `response.reset()`) e a resposta ainda não tiver sido enviada. Um header gravado pela aplicação prevalece. O dispatch `ASYNC` fica fora (feature 5).
+
+**Limitação conhecida:** o evento em que o contêiner registra a exceção não tratada com o stack trace (no Tomcat, `StandardWrapperValve`: "Servlet.service() ... threw exception") sai **sem** `correlationId`. Ele é emitido depois que o escopo do passo 6 fecha e antes de o dispatch `ERROR` reabri-lo. Os eventos da aplicação, os da página de erro e o header do 500 trazem o ID; para ligar o stack trace ao ID, a aplicação deve registrar a exceção (ex.: num `@ControllerAdvice`) enquanto o escopo está aberto.
 
 ## 6. Riscos
 

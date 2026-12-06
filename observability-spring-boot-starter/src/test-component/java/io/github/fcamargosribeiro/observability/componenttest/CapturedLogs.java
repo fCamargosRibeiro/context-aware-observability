@@ -45,6 +45,10 @@ final class CapturedLogs implements AutoCloseable {
         return new CapturedLogs((Logger) org.slf4j.LoggerFactory.getLogger(loggerName), Level.DEBUG);
     }
 
+    List<ILoggingEvent> events() {
+        return List.copyOf(appender.list);
+    }
+
     /** Eventos de loggers fora do prefixo informado (por exemplo, para excluir os loggers da aplicação de teste). */
     List<ILoggingEvent> eventsOutside(String loggerPrefix) {
         return appender.list.stream()

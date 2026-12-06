@@ -5,6 +5,7 @@ import io.github.fcamargosribeiro.observability.context.api.ContextScope;
 import io.github.fcamargosribeiro.observability.context.api.ExecutionContext;
 import io.github.fcamargosribeiro.observability.correlation.api.CorrelationIdResolution;
 import io.github.fcamargosribeiro.observability.correlation.api.CorrelationIdResolver;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,6 +29,8 @@ class CorrelationFilter extends OncePerRequestFilter {
 
     static final String HEADER = "X-Correlation-Id";
 
+    private static final String RESOLVED_ID_ATTRIBUTE = CorrelationFilter.class.getName() + ".RESOLVED_ID";
+
     private static final Logger LOG = LoggerFactory.getLogger(CorrelationFilter.class);
 
     private final CorrelationIdResolver resolver;
@@ -43,10 +46,29 @@ class CorrelationFilter extends OncePerRequestFilter {
         this.trustInbound = trustInbound;
     }
 
+    /** Atende também o encaminhamento do contêiner para a página de erro (CA-25). */
+    @Override
+    protected boolean shouldNotFilterErrorDispatch() {
+        return false;
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
+        if (request.getDispatcherType() == DispatcherType.ERROR
+                && request.getAttribute(RESOLVED_ID_ATTRIBUTE) instanceof String resolvedId) {
+            // Mesmo ID da requisição original: sem resolver de novo e sem novo diagnóstico.
+            try (ContextScope scope = ExecutionContext.empty().withCorrelationId(resolvedId).open(projection)) {
+                // Repõe o header se algo o limpou antes do erro (ex.: response.reset()); o da aplicação prevalece.
+                if (returnInResponse && !response.isCommitted() && !response.containsHeader(HEADER)) {
+                    response.setHeader(HEADER, resolvedId);
+                }
+                chain.doFilter(request, response);
+            }
+            return;
+        }
         CorrelationIdResolution resolution = resolver.resolve(receivedValues(request), trustInbound);
+        request.setAttribute(RESOLVED_ID_ATTRIBUTE, resolution.correlationId());
         String correlationId = resolution.correlationId();
 
         try (ContextScope scope = ExecutionContext.empty().withCorrelationId(correlationId).open(projection)) {
