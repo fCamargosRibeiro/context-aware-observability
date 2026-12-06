@@ -3,6 +3,7 @@ package io.github.fcamargosribeiro.observability.mdc;
 import io.github.fcamargosribeiro.observability.autoconfigure.api.ContextAwareProperties;
 import io.github.fcamargosribeiro.observability.context.api.ContextActivationListener;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.annotation.Bean;
@@ -18,6 +19,7 @@ import org.springframework.core.type.AnnotatedTypeMetadata;
  */
 @AutoConfiguration
 @Conditional(MdcAutoConfiguration.StarterEnabled.class)
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @EnableConfigurationProperties(ContextAwareProperties.class)
 public class MdcAutoConfiguration {
 

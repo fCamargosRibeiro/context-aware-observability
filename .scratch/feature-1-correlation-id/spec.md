@@ -1,11 +1,11 @@
-Approved: 2026-12-05
+Approved: 2026-12-06
 Status: ready-for-agent
 
 # SPEC-001: Correlation ID de ponta a ponta, com escopo de contexto seguro
 
 - **ID:** SPEC-001
 - **Feature:** 1 (`docs/architecture.md` §8)
-- **Status da spec:** APPROVED (RF-04, RF-06, CA-03 e CA-06 ajustados após a revisão do ticket 02 e reaprovados em 2026-12-05)
+- **Status da spec:** APPROVED. Em 2026-12-06, o mantenedor reaprovou o RF-12, o CA-20 e a tabela de casos de erro após a revisão do ticket 05. A versão anterior, com os ajustes de RF-04, RF-06, CA-03 e CA-06, foi aprovada em 2026-12-05.
 - **ADRs relacionados:** ADR-0001, ADR-0002, ADR-0005, ADR-0006, ADR-0007, ADR-0010
 - **Decisões de base:** `docs/architecture.md` §9 (itens 1 a 6)
 
@@ -58,7 +58,7 @@ O contexto de execução é a fonte do ID. Enquanto o filtro atende a requisiç�
 27. Como desenvolvedor de bibliotecas internas, quero abrir um escopo de contexto aninhado pelo `api` do core e ter o contexto externo restaurado ao fechá-lo, para enriquecer trechos de processamento com segurança.
 28. Como desenvolvedor, quero ler o Correlation ID atual pelo `api` do core, sem depender do MDC, para usá-lo no meu código.
 29. Como desenvolvedor, quero que o core funcione sem Spring e sem SLF4J, para usá-lo fora de uma aplicação Spring no futuro.
-30. Como desenvolvedor, quero que uma configuração inválida (header ou chave do MDC em branco, ou chave reservada ao tracing) falhe na inicialização com uma mensagem clara, em vez de falhar em silêncio durante as requisições.
+30. Como desenvolvedor de uma aplicação web servlet com o starter habilitado, quero que a inicialização falhe e a mensagem identifique a propriedade pelo nome completo quando eu configurar um nome de header HTTP ou uma chave do MDC que viole as regras do RF-12, para que eu possa corrigir a configuração antes da primeira requisição.
 31. Como desenvolvedor, quero autocomplete e documentação das propriedades `context-aware.*` na IDE, para configurar sem ler o código.
 32. Como avaliador da POC, quero um serviço de exemplo (`payment-service`) com dados fictícios, para ver o Correlation ID nos logs e no header de resposta.
 33. Como mantenedor, quero que a separação entre componentes seja verificada automaticamente, para que as fronteiras não se degradem com o tempo.
@@ -77,7 +77,7 @@ O contexto de execução é a fonte do ID. Enquanto o filtro atende a requisiç�
 - **RF-09:** Expor no `api` do core uma forma de obter o contexto de execução atual, e nele o Correlation ID, sem depender do MDC.
 - **RF-10:** Expor no `api` do core a abertura de um escopo de contexto (`AutoCloseable`) que, ao fechar, restaura o contexto anterior, inclusive em escopos aninhados e com exceção.
 - **RF-11:** Com `context-aware.enabled=false`, não registrar nenhum bean da biblioteca.
-- **RF-12:** Com o starter habilitado, usar os padrões para propriedades omitidas. Falhar na inicialização se o nome do header ou da chave do MDC for fornecido em branco, ou se a chave for `traceId` ou `spanId`. A mensagem identifica a propriedade. Com `context-aware.enabled=false`, essas validações ficam desativadas.
+- **RF-12:** Em aplicação web servlet com o starter habilitado, usar os padrões para propriedades omitidas. Quando fornecido, `context-aware.correlation.header` deve ser um nome de header HTTP válido (token da RFC 9110 §5.6.2). A chave `context-aware.correlation.mdc-key` não pode estar em branco, conter espaços em branco nas extremidades ou caracteres de controle em qualquer posição, nem ser exatamente `traceId` ou `spanId`. Se uma dessas regras for violada, a inicialização falha com uma mensagem que identifica a propriedade pelo nome completo. Com `context-aware.enabled=false` ou fora de uma aplicação web servlet, o starter não registra beans nem valida essas propriedades.
 - **RF-13:** Fornecer o serviço de exemplo `samples/payment-service`, com um endpoint fictício que registra logs, e mostrar o uso no README.
 
 ## Requisitos não funcionais
@@ -115,7 +115,7 @@ Na borda HTTP (seam 1), o `ListAppender` captura o contexto de cada evento no mo
 | CA-17 | Dado um escopo externo com ID `A`, quando a aplicação abre pela API pública do core um escopo aninhado com ID `B` e o fecha, então as leituras do contexto atual no core, antes da abertura, dentro do escopo aninhado e após seu fechamento, retornam `A → B → A`. Ao fechar o escopo externo, o core restaura o contexto anterior a `A`. Na borda HTTP, com `trust-inbound=true` e `X-Correlation-Id: A`, o endpoint emite um evento em cada um dos mesmos três momentos. O `ListAppender` captura `correlationId` na sequência `A → B → A` | 1 e 2 | 27, 28 | RF-07, RF-09, RF-10 |
 | CA-18 | Dado um escopo aberto, quando o código dentro dele lança exceção (com try-with-resources), então o contexto anterior é restaurado | 2 | 26 | RF-10 |
 | CA-19 | Dado um escopo com um Correlation ID, quando o contexto atual é lido pelo `api` do core, então o ID é retornado. Fora de qualquer escopo, nenhum ID é retornado | 2 | 28 | RF-09 |
-| CA-20 | Dado um contexto servlet mínimo, quando ele inicia com o starter habilitado e `header` ou `mdc-key` em branco, ou `mdc-key` igual a `traceId` ou `spanId`, então a inicialização falha nomeando a propriedade completa. Quando as propriedades são omitidas, o contexto inicia com os padrões. Com `enabled=false`, o contexto inicia sem beans do starter, tanto com as demais propriedades omitidas quanto em cada configuração inválida acima | Inicialização | 21, 24, 30 | RF-07, RF-11, RF-12 |
+| CA-20 | Dado um contexto servlet mínimo com o starter habilitado, quando se fornece um dos valores inválidos de `header` ou `mdc-key` da tabela de casos de erro abaixo, então a inicialização falha e a mensagem identifica a propriedade pelo nome completo. Quando as propriedades são omitidas, o contexto inicia com o header `X-Correlation-Id` e a chave `correlationId`. Com `context-aware.enabled=false`, o contexto inicia sem beans do starter, tanto com as propriedades omitidas quanto com cada valor inválido. Um contexto não web também inicia sem beans do starter com cada valor inválido | Inicialização | 21, 24, 30 | RF-07, RF-11, RF-12 |
 | CA-21 | Dada a suíte de arquitetura, quando ela roda, então o core não depende de `org.springframework..`, de `org.slf4j..` nem de APIs de transporte (incluindo `jakarta.servlet..` e `java.net.http..`), não há ciclos entre componentes e as classes internas de cada componente só são acessadas pelo próprio componente | ArchUnit | 29, 33 | RNF-01 |
 | CA-22 | Dado o servidor embarcado e um endpoint que registra um evento e lança uma exceção não tratada, quando o cliente HTTP faz a chamada, então recebe a resposta final 500 com o mesmo ID registrado no evento | 1 (servidor embarcado) | 6 | RF-01, RF-07, RF-08 |
 | CA-23 | Dado o JAR do starter, quando se lê `META-INF/spring-configuration-metadata.json`, então as cinco propriedades da tabela de configuração têm nome, tipo, descrição e valor padrão correspondentes ao contrato | Artefato do starter | 31 | RNF-07 |
@@ -131,7 +131,9 @@ Na borda HTTP (seam 1), o `ListAppender` captura o contexto de cada evento no mo
 | Confiança ligada, ID recebido inválido (formato, tamanho, controle, CR/LF, repetido) | Gera UUID, DEBUG com o motivo, sem o valor |
 | Um único valor vazio ou só com espaços ASCII | Tratado como ausente, sem log |
 | Exceção na aplicação | Escopo e MDC restaurados; header de resposta presente; a semântica HTTP da aplicação é preservada |
-| `header` ou `mdc-key` em branco, ou chave do MDC reservada ao tracing | Com o starter habilitado, falha na inicialização e nomeia a propriedade. Com ele desabilitado, a aplicação inicia |
+| `header` vazio, só com espaços ou fora da sintaxe de token HTTP (por exemplo, espaço inicial ou interno, dois-pontos ou CR/LF) | Em aplicação servlet com o starter habilitado, a inicialização falha e a mensagem identifica `context-aware.correlation.header` |
+| `mdc-key` vazia, só com espaços, com espaço em branco no início ou no fim, com caractere de controle em qualquer posição ou igual a `traceId` ou `spanId` (comparação sensível a maiúsculas e minúsculas) | Em aplicação servlet com o starter habilitado, a inicialização falha e a mensagem identifica `context-aware.correlation.mdc-key` |
+| Qualquer configuração inválida de `header` ou `mdc-key` acima, com o starter desabilitado ou fora de uma aplicação web servlet | A aplicação inicia sem beans do starter e sem validar essas propriedades |
 | Resposta já enviada (committed) antes do fim da cadeia | Sem efeito: o header já foi gravado antes da cadeia |
 
 ## Implementation Decisions
@@ -200,7 +202,7 @@ Documentar instalação, propriedades e limitação ao processamento síncrono. 
   - No CA-16, a fixture de MockMvc envolve a cadeia delegada pelo filtro real de observação HTTP. Antes de delegar à correlação, lê os IDs do span ativo. No retorno dessa cadeia, emite o evento de verificação ainda dentro da chamada do filtro de observação. O appender permanece ativo até esse evento. As variantes de configuração usam propriedades de teste.
   - Cobre CA-01 a CA-03, CA-05 a CA-17, CA-22 e CA-25.
 - **Seam 2 (`api` do core):** testes unitários sem Spring em `src/test/` do core. Cobre CA-03 (tabela de formatos), CA-04, CA-17, CA-18, CA-19 e CA-26.
-- **Inicialização (CA-20):** iniciar o contexto servlet com as variantes de propriedades e inspecionar a presença de beans do starter. O CA-13 cobre o efeito observável ao atender requisições com o starter desabilitado.
+- **Inicialização (CA-20):** no contexto servlet com o starter habilitado, verificar os padrões quando as propriedades forem omitidas e o nome completo da propriedade na falha de cada caso inválido. Com o starter desabilitado, verificar que o contexto inicia sem beans do starter tanto com propriedades omitidas quanto com cada valor inválido. Repetir os casos inválidos em um contexto não web e verificar que ele também inicia sem beans do starter. O CA-13 cobre o efeito observável ao atender requisições com o starter desabilitado.
 - **Artefato (CA-23) e exemplo (CA-24):** inspecionar a metadata empacotada do starter e verificar a saída formatada do `payment-service` com a chamada do README.
 - **Arquitetura:** teste ArchUnit na suíte unitária (CA-21).
 - **Não são seams:** o filtro e o adaptador `mdc`, porque são internos e ficam cobertos pelo seam 1.

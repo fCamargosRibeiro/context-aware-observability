@@ -8,6 +8,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.ApplicationContext;
@@ -95,6 +96,24 @@ class StarterStartupComponentTest {
 
         // when / then
         disabled.run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(starterBeans(context)).isEmpty();
+        });
+    }
+
+    // A auto-configuração só vale para aplicações web servlet (spec, Implementation Decisions)
+    @ParameterizedTest(name = "{0}=''{1}''")
+    @MethodSource("invalidConfigurations")
+    void givenNonWebApplicationWithInvalidConfiguration_whenContextStarts_thenItStartsWithoutStarterBeans(
+            String property, String value) {
+        // given
+        var nonWeb = new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(MdcAutoConfiguration.class, WebMvcCorrelationAutoConfiguration.class))
+                .withInitializer(context -> context.getEnvironment().getPropertySources()
+                        .addFirst(new MapPropertySource("raw-test-property", Map.of(property, value))));
+
+        // when / then
+        nonWeb.run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(starterBeans(context)).isEmpty();
         });
