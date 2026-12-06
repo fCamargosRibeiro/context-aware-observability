@@ -13,7 +13,7 @@ O `samples/payment-service` não entra aqui (ticket 07).
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] CA-01: sem header, o endpoint lê pelo `api` do core um UUID v4 canônico minúsculo; cada evento traz o ID em `correlationId`; a resposta traz o mesmo ID em `X-Correlation-Id`
 - [x] CA-07 (parcial, variante omitida): com `trust-inbound` omitido, um header válido, inválido ou repetido é ignorado: UUID novo na resposta e nos eventos, sem diagnóstico do starter. A variante `false` explícita fica para o ticket 02, onde a propriedade passa a existir

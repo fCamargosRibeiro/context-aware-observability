@@ -1,11 +1,11 @@
 Approved: 2026-12-06
-Status: ready-for-agent
+Status: done
 
 # SPEC-001: Correlation ID de ponta a ponta, com escopo de contexto seguro
 
 - **ID:** SPEC-001
 - **Feature:** 1 (`docs/architecture.md` §8)
-- **Status da spec:** APPROVED. Em 2026-12-06, o mantenedor reaprovou o RF-12, o CA-20 e a tabela de casos de erro após a revisão do ticket 05. A versão anterior, com os ajustes de RF-04, RF-06, CA-03 e CA-06, foi aprovada em 2026-12-05.
+- **Status da spec:** CONCLUÍDA em 2026-12-06: os 7 tickets foram implementados, revisados e aceitos, e a revisão final (`review-final.md`) confirmou os 26 CAs e os RF/RNF. Em 2026-12-06, o mantenedor reaprovou o RF-12, o CA-20 e a tabela de casos de erro após a revisão do ticket 05, e reescreveu o CA-16 após a revisão do ticket 06 (o `spanId` do endpoint pode ser de um span filho, como o do Spring Security). A versão anterior, com os ajustes de RF-04, RF-06, CA-03 e CA-06, foi aprovada em 2026-12-05.
 - **ADRs relacionados:** ADR-0001, ADR-0002, ADR-0005, ADR-0006, ADR-0007, ADR-0010
 - **Decisões de base:** `docs/architecture.md` §9 (itens 1 a 6)
 
@@ -233,7 +233,7 @@ Documentar instalação, propriedades e limitação ao processamento síncrono. 
 
 ## Questões abertas
 
-As nove propostas da primeira revisão estão incorporadas aos requisitos, à ordem do filtro e aos limites de escopo deste rascunho. Spec aprovada pelo mantenedor em 2026-11-29.
+Nenhuma. As nove propostas da primeira revisão foram incorporadas aos requisitos, à ordem do filtro e aos limites de escopo antes da primeira aprovação (2026-11-29). As pendências que surgiram na implementação e ficam para outras features estão em `review-final.md`, seção "Pendências fora da Feature 1".
 
 ## Further Notes
 

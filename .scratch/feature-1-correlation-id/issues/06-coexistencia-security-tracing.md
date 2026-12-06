@@ -11,7 +11,7 @@ Os módulos de tracer do Boot 4 são declarados explicitamente na suíte de comp
 
 **Blocked by:** 02 (Confiança em IDs recebidos e diagnóstico de rejeição). Os CAs 11 e 16 usam a confiança ligada.
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] CA-09: com a cadeia real do Spring Security, uma chamada sem autenticação recebe 401 e uma sem permissão recebe 403, ambas com o header de correlação
 - [x] CA-11: com confiança ligada e entrada `id-entrada`, o controller lê `id-entrada` no header da resposta ao entrar, substitui por `app-value`, e o cliente recebe um único `X-Correlation-Id: app-value`

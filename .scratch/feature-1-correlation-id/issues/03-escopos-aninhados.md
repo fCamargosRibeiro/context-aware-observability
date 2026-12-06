@@ -6,7 +6,7 @@
 
 **Blocked by:** 02 (Confiança em IDs recebidos e diagnóstico de rejeição). A parte HTTP do CA-17 envia `X-Correlation-Id: A` com a confiança ligada.
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] CA-17 (seam 2): com um escopo externo `A`, abrir e fechar um aninhado `B` gera as leituras `A → B → A`. Fechar o externo restaura o contexto anterior a `A`
 - [x] CA-17 (seam 1): com confiança ligada e `X-Correlation-Id: A`, o endpoint emite um evento antes, dentro e depois do escopo aninhado `B`, e o `ListAppender` captura `correlationId` na sequência `A → B → A`

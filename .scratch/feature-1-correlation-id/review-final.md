@@ -65,7 +65,7 @@ Decisões de implementação da spec conferidas no código: ordem `HIGHEST_PRECE
 ## Achados
 
 1. **(menor, corrigido) CA-19 sem marcador.** Os dois testes do CA-19 em `ExecutionContextTest` não tinham o comentário `// CA-19`. Marcadores acrescentados nesta revisão.
-2. **(menor, spec) Texto desatualizado.** A seção "Questões abertas" ainda fala em "rascunho" e em aprovação em 2026-11-29, e a linha "Status da spec" não cita a reescrita do CA-16 de 2026-12-06. A edição é do mantenedor.
+2. **(menor, spec, resolvido) Texto desatualizado.** A seção "Questões abertas" falava em "rascunho" e numa aprovação de 2026-11-29, e a linha "Status da spec" não citava a reescrita do CA-16. Atualizadas pelo mantenedor em 2026-12-06, junto com o encerramento da spec (`Status: done`).
 3. **(menor, resolvido) Critério do ticket 07.** "Nenhuma chave de domínio fora de `samples/`" confirmado pelo mantenedor em 2026-12-06: a biblioteca é agnóstica de domínio; chaves de domínio entram pela configuração da aplicação (feature 3, ADR-0003) e o Pix só aparece no exemplo (ADR-0006).
 4. **(informativo) Async dispatch sem teste.** A spec diz que o filtro não roda de novo no async dispatch. O registro exclui `ASYNC` e o `OncePerRequestFilter` o pula por padrão, mas nenhum teste exercita esse caminho. Não há CA para ele; o MVC assíncrono é a feature 5.
 

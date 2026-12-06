@@ -12,7 +12,7 @@
 
 **Blocked by:** 03 (Escopos aninhados pelo `api` do core)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] CA-08: com um contexto externo aberto pelo `api` do core, o caso tratado devolve 4xx com o ID registrado no header e o caso não tratado propaga a exceção. Nos dois casos, a leitura pelo `api` do core na mesma thread devolve o contexto externo original
 - [x] CA-14: com confiança ligada e executor de 1 thread, A (`id-a`) e depois B (sem header): os eventos de A usam `id-a`, os de B usam o UUID devolvido a B, e um evento fora de cada requisição fica sem a chave. Com `correlationId=externo` antes do filtro, o evento seguinte fora do filtro volta a `externo`, tanto no término normal quanto no término por exceção

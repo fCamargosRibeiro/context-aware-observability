@@ -12,7 +12,7 @@ A quantidade de valores é verificada antes do conteúdo. O `CorrelationIdResolv
 
 **Blocked by:** 01 (Tracer bullet: Correlation ID gerado em toda requisição)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] CA-02: com `X-Correlation-Id: abc-123.X_9` e confiança ligada, os logs e a resposta usam exatamente `abc-123.X_9`
 - [x] CA-03: com confiança ligada e valor inválido (` AbC-9 `, 129 caracteres, controle, tab, CR/LF), o resolver retorna um UUID novo e o motivo (seam 2). Na borda HTTP, com espaço interno no lugar de ` AbC-9 `, a resposta e os eventos usam o mesmo UUID novo, há exatamente um DEBUG com o motivo e o novo ID, e o valor rejeitado não aparece em nenhum evento do starter

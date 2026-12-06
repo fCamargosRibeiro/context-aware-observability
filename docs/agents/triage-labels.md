@@ -10,6 +10,8 @@ As skills falam em cinco papéis canônicos de triagem. Este arquivo mapeia esse
 | `ready-for-human`          | `ready-for-human`  | Exige implementação humana                    |
 | `wontfix`                  | `wontfix`          | Não será feita                                |
 
+**Estado de encerramento (fora dos papéis de triagem):** `done` marca uma spec ou um ticket implementado, revisado e aceito pelo mantenedor. Nenhum agente retoma o que está `done`. Adotado em 2026-12-06, no encerramento da Feature 1.
+
 Quando uma skill citar um papel (por exemplo, "apply the AFK-ready triage label"), use o valor correspondente desta tabela.
 
 `ready-for-agent` sozinho não autoriza implementação: a spec precisa ter, no topo, a linha `Approved: <data>` escrita pelo mantenedor (regra 1 do `AGENTS.md`).

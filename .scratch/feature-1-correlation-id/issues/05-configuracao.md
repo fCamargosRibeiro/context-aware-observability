@@ -11,7 +11,7 @@
 
 **Blocked by:** 02 (Confiança em IDs recebidos e diagnóstico de rejeição). O CA-12 usa a confiança ligada.
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] CA-12: com confiança ligada, `header=X-Trace-Ref` e `mdc-key=correlation_id`, os logs usam `correlation_id`, a resposta traz em `X-Trace-Ref` o valor recebido e um `X-Correlation-Id` recebido é ignorado
 - [x] CA-13: a mesma aplicação sem o starter e com `enabled=false` responde de forma equivalente quanto à correlação: sem header nem chave no endpoint sem instrumentação, e valores coincidentes quando a própria aplicação define `X-Correlation-Id` e `correlationId`
