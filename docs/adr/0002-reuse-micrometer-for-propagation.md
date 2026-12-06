@@ -2,14 +2,10 @@
 status: accepted
 ---
 
-# Propagação apoiada no Micrometer, não um mecanismo próprio
+# Propagação do trace pelo Micrometer e do Correlation ID pelo RestClient
 
-O valor da biblioteca está em extrair, aplicar a política, normalizar e decidir **o que** propagar. **Como** propagar fica com o que o ecossistema já oferece:
+O Micrometer cuida do trace distribuído e da propagação de tracing, incluindo `traceparent` e o baggage independente da correlação. Para a feature 2, o starter instala um único interceptor no `RestClient.Builder` auto-configurado pelo Boot. Com ou sem tracer, o interceptor consulta o `ExecutionContext` a cada chamada. Se a aplicação já forneceu o header configurado, prevalece o valor dela (F2.7). Caso o header esteja ausente, o interceptor grava o ID do escopo ativo, se houver. A política de destinos segue o ADR-0008.
 
-- **Micrometer Tracing presente:** os campos autorizados viram baggage (`management.tracing.baggage.remote-fields` e `correlation.fields`).
-- **Micrometer Tracing ausente:** um interceptor próprio do `RestClient`.
-- **Threads (feature futura):** o contexto é registrado como `ThreadLocalAccessor` do Micrometer Context Propagation.
+O starter reserva o header de correlação para esse caminho. Com o starter e a propagação habilitados, uma colisão entre o nome efetivo do header e qualquer item de `management.tracing.baggage.remote-fields` ou `management.tracing.baggage.correlation.fields` impede a inicialização. A comparação ignora maiúsculas e minúsculas. A falha identifica as duas propriedades. O starter preserva os demais campos da aplicação. A propagação entre threads continua prevista via `ThreadLocalAccessor`; identificadores de negócio serão tratados na feature 3.
 
-**Por quê:** o Spring Boot já inclui correlation IDs nos logs e propaga baggage. Um sistema paralelo de headers competiria com o que todo projeto Spring já tem.
-
-**Considered Options:** mecanismo próprio de headers para todos os clientes, que foi rejeitado por duplicar o Micrometer e divergir dele.
+**Motivo da revisão.** No [spike com baggage](../../.scratch/feature-2-propagacao-http/issues/01-spike-baggage-otel.md), restaurar o baggage reexpôs o ID descartado quando o span sobreviveu ao escopo. Em outra chamada, o propagador sobrescreveu o header explícito. O interceptor decide no ponto em que o contexto ativo e os headers da chamada estão disponíveis. O ADR-0009 detalha o contrato a verificar no destinatário.

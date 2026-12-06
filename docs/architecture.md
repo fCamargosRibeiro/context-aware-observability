@@ -1,7 +1,7 @@
 # Arquitetura — context-aware-observability
 
 > Modelo C4 (Simon Brown) deste projeto. O agente lê este arquivo antes de projetar ou implementar.
-> Base: `docs/research/initial-discovery.md` (§13 = revisão aceita) e `docs/adr/`. As questões ainda abertas estão no §9.
+> Base: `docs/research/initial-discovery.md` (§13 = revisão aceita) e `docs/adr/`. As questões do discovery e suas decisões estão no §9.
 
 ## 1. Drivers
 
@@ -60,8 +60,7 @@ Pacote base: `io.github.fcamargosribeiro.observability`. **Cada linha é um paco
 | `integration.webmvc` | starter | Filtro de entrada (abre o escopo, resolve o ID, devolve o header) e `RequestBodyAdvice` | — (interno) | 1 e 3 |
 | `autoconfigure` | starter | Propriedades e beans | Propriedades de configuração | 1 |
 | `propagation` | core | Decidir o que propagar (allowlist) | `PropagationPolicy` | 2 |
-| `integration.restclient` | starter | Interceptor do `RestClient` quando não houver Micrometer | — (interno) | 2 |
-| `integration.micrometer` | starter | Campos autorizados como baggage do Micrometer | — (interno) | 2 |
+| `integration.restclient` | starter | Interceptor único do Correlation ID no `RestClient` do builder auto-configurado, com ou sem tracing | — (interno) | 2 |
 | `extraction` | core | `@ContextField` e mapeamento de headers | `ContextField` | 3 |
 | `security` | core | `FieldPolicy` (`ALLOW`, `MASK`, `HMAC`, `DROP`), limites de tamanho e caracteres | `FieldPolicy` | 3 |
 
@@ -94,31 +93,33 @@ Regras:
 | ADR | Decisão |
 |---|---|
 | 0001 | O contexto de execução é a fonte de verdade; o MDC é um adaptador |
-| 0002 | Propagação apoiada no Micrometer |
+| 0002 | Trace pelo Micrometer e Correlation ID por interceptor único do `RestClient` |
 | 0003 | Extração no MVP: YAML para headers e `@ContextField` no DTO |
 | 0004 | `FieldPolicy` sem hash simples |
 | 0005 | Política de confiança do Correlation ID recebido |
 | 0006 | Biblioteca agnóstica de domínio |
 | 0007 | Java 25 e Spring Boot 4.1.x |
+| 0008 | Correlation ID em chamadas do RestClient a destinos internos e terceiros |
+| 0009 | Propagar o Correlation ID do escopo ativo pelo `RestClient`, preservando o header explícito da aplicação; baggage W3C recebido é limitação aceita (**proposto**) |
 
 ## 8. Mapa de features
 
 | # | Feature | Fase |
 |---|---|---|
 | 1 | Correlation ID de ponta a ponta, com `ContextScope` seguro | MVP |
-| 2 | Propagação HTTP de saída: baggage do Micrometer ou interceptor do `RestClient` | MVP |
+| 2 | Propagação HTTP de saída do Correlation ID por um único interceptor do `RestClient` | MVP |
 | 3 | Extração segura: headers por YAML e `@ContextField`, com `FieldPolicy` | MVP |
 | 4 | Enriquecimento em métodos internos (SpEL) | Depois |
 | 5 | Propagação entre threads (`ThreadLocalAccessor`, `@Async`, virtual threads) | Depois |
 | 6 | Kafka | Depois |
 | 7 | Benchmarks (JMH e carga) e resiliência | Depois |
 
-## 9. Questões abertas (para a `/grill-with-docs`)
+## 9. Questões do discovery (todas decididas em 2026-11-28/29 via `/grill-with-docs`)
 
-1. Prefixo das propriedades (`context-aware.*`? `observability.context.*`?).
-2. Nomes das chaves no MDC (`correlationId` ou `correlation_id`) e se o prefixo é configurável.
-3. Headers padrão: só `X-Correlation-Id`, ou também aceitar `X-Request-Id` na entrada?
-4. ID inválido recebido: gerar um novo em silêncio ou registrar um aviso (sem o valor recebido)?
-5. Devolver o ID na resposta: ligado por padrão?
-6. O adaptador `mdc` fica no starter (como está acima) ou num módulo `observability-slf4j`?
-7. De onde vem a chave do `HMAC` (feature 3)?
+1. ~~Prefixo das propriedades~~ **Decidido (2026-11-28):** `context-aware.*` (ex.: `context-aware.enabled`, `context-aware.correlation.header`). Namespace exclusivo, sem colisão com `management.*` do Boot.
+2. ~~Nomes das chaves no MDC~~ **Decidido (2026-11-29):** chave padrão `correlationId` (camelCase, como `traceId`/`spanId` do Micrometer), nome configurável em `context-aware.correlation.mdc-key`. Sem prefixo global por enquanto; reavaliar na feature 3, quando houver mais de uma chave própria.
+3. ~~Headers padrão~~ **Decidido (2026-11-29):** um único header, configurável em `context-aware.correlation.header`, padrão `X-Correlation-Id`. `X-Request-Id` **não** é aceito como alias (Request ID ≠ Correlation ID, ver `GLOSSARY.md`). Lista de headers aceitos rejeitada por ora; pode ser acrescentada depois sem quebrar compatibilidade.
+4. ~~ID inválido recebido~~ **Decidido (2026-11-29):** gera UUID novo (ADR-0005) e registra em **DEBUG** o motivo (formato inválido, tamanho excedido, caractere de controle), **nunca o valor recebido**. O log sai depois de o novo ID estar no contexto. Quando a configuração não confia em IDs externos, o descarte é esperado e não gera log. WARN rejeitado por risco de inundação; métrica de rejeições fica para quando houver Micrometer Metrics.
+5. ~~Devolver o ID na resposta~~ **Decidido (2026-11-29):** ligado por padrão (`context-aware.correlation.return-in-response=true`), com o mesmo nome do header de entrada. O header é gravado **antes** de seguir pela cadeia de filtros, para estar presente em 4xx/5xx, exceções e rejeições de segurança. Se a aplicação gravar o mesmo header, prevalece o valor dela; a biblioteca não sobrescreve.
+6. ~~Onde fica o adaptador `mdc`~~ **Decidido (2026-11-29):** no `observability-spring-boot-starter`, como na tabela do §4. Uma regra ArchUnit garante que `observability-core` não depende de `org.slf4j` (ADR-0001). Módulo `observability-slf4j` só quando houver consumidor fora do Spring; como o adaptador é interno, extraí-lo depois não quebra contrato.
+7. ~~Chave do `HMAC`~~ **Decidido (2026-11-29):** propriedade `context-aware.security.hmac.key`, resolvida pelo `Environment` do Spring (variável de ambiente, Secret, Vault…), nunca em arquivo versionado nem em log. Falha na inicialização se algum campo usar `HMAC` sem chave ou com chave < 32 bytes. Algoritmo fixo HMAC-SHA256. SPI de chave rejeitado por ora (ADR-0003); rotação fora de escopo, declarada como limitação. Detalhamento na spec da feature 3.

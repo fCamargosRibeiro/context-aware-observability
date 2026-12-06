@@ -6,7 +6,7 @@
 ## 1. Stack
 
 - Java 25 e Spring Boot 4.1.x (ADR-0007), Gradle Kotlin DSL com Gradle Wrapper.
-- JUnit 5, AssertJ ou asserts do JUnit, Mockito só quando necessário, ArchUnit para a arquitetura.
+- JUnit Jupiter 6, com versão gerenciada pelo BOM do Spring Boot 4.1.x. Use AssertJ ou asserts do JUnit, Mockito só quando necessário e ArchUnit para a arquitetura.
 - Lombok só com benefício concreto. SLF4J para logging.
 - Dependência nova exige justificativa e verificação de compatibilidade de versão.
 - Código, nomes de teste, pacotes e contratos públicos em inglês.
@@ -40,7 +40,7 @@ io/github/fcamargosribeiro/observability/<component>/
 
 ### Checagem automática (ArchUnit)
 
-Mantenha um teste de arquitetura na suíte unitária e acrescente uma regra para cada componente. A dependência é `testImplementation("com.tngtech.archunit:archunit-junit5:<versão atual>")`.
+Mantenha um teste de arquitetura na suíte unitária e acrescente uma regra para cada componente. A dependência é `testImplementation("com.tngtech.archunit:archunit-junit6:1.5.0")`.
 
 ```java
 import com.tngtech.archunit.junit.AnalyzeClasses;
@@ -119,7 +119,7 @@ Atualize `README.md` e `docs/architecture.md` quando a mudança alterar contrato
 ### Arquitetura
 
 - O core da biblioteca não depende de Spring, MDC nem transporte. As integrações (Spring MVC, RestClient, SLF4J MDC) ficam em adaptadores.
-- Propagação apoiada no Micrometer: baggage quando o Micrometer Tracing estiver presente, interceptor do `RestClient` como alternativa (ADR-0002). Nunca criar um mecanismo paralelo de tracing.
+- O Micrometer cuida do tracing. O Correlation ID de saída vem do contexto de execução por um único interceptor no `RestClient.Builder` auto-configurado, com ou sem tracer (ADR-0002). Com a propagação habilitada, falhar na inicialização se o header configurado constar em `management.tracing.baggage.remote-fields` ou `management.tracing.baggage.correlation.fields`, comparando os nomes sem distinguir caixa.
 - O armazenamento do contexto deve poder ser registrado como `ThreadLocalAccessor` do Micrometer Context Propagation.
 - **Agnóstica de domínio (ADR-0006):** nenhuma chave de domínio (`endToEndId`, `transactionId`, chave Pix…) no código da biblioteca. Domínio só em `samples/`.
 
@@ -156,7 +156,8 @@ Atualize `README.md` e `docs/architecture.md` quando a mudança alterar contrato
 
 ### Propagação
 
-- Propagar só valores autorizados, pelos headers e destinos permitidos, sem duplicar e sem vazar para terceiros.
+- Propagar somente valores autorizados pelos headers permitidos. Com a propagação habilitada, o Correlation ID pode seguir para qualquer destino, inclusive terceiros, pelo `RestClient` criado com o `RestClient.Builder` auto-configurado. A aplicação que define o header de saída tem precedência, e o destinatário deve receber um único valor nesse header.
+- Propagar identificadores de negócio somente quando autorizados pela política de campo e para destinos permitidos.
 
 ### Falhas, logs e métricas
 
