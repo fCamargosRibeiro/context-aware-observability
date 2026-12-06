@@ -5,7 +5,7 @@
 
 ## 1. Stack
 
-- Java 25+, Spring Boot, Gradle Kotlin DSL com Gradle Wrapper.
+- Java 25 e Spring Boot 4.1.x (ADR-0007), Gradle Kotlin DSL com Gradle Wrapper.
 - JUnit 5, AssertJ ou asserts do JUnit, Mockito só quando necessário, ArchUnit para a arquitetura.
 - Lombok só com benefício concreto. SLF4J para logging.
 - Dependência nova exige justificativa e verificação de compatibilidade de versão.
@@ -119,13 +119,15 @@ Atualize `README.md` e `docs/architecture.md` quando a mudança alterar contrato
 ### Arquitetura
 
 - O core da biblioteca não depende de Spring, MDC nem transporte. As integrações (Spring MVC, RestClient, SLF4J MDC) ficam em adaptadores.
-- Micrometer Context Propagation e Tracing são integrações **opcionais**, adotadas só quando uma spec prever. Quando adotadas, reutilizá-las em vez de reinventar tracing.
+- Propagação apoiada no Micrometer: baggage quando o Micrometer Tracing estiver presente, interceptor do `RestClient` como alternativa (ADR-0002). Nunca criar um mecanismo paralelo de tracing.
+- O armazenamento do contexto deve poder ser registrado como `ThreadLocalAccessor` do Micrometer Context Propagation.
+- **Agnóstica de domínio (ADR-0006):** nenhuma chave de domínio (`endToEndId`, `transactionId`, chave Pix…) no código da biblioteca. Domínio só em `samples/`.
 
 ### Identificadores
 
 - `correlationId`, `requestId`, `traceId`, `spanId` e identificadores de negócio são coisas diferentes. Nunca usar como sinônimos.
 - Não substituir o `traceId` por um UUID próprio nem sobrescrever o contexto de tracing.
-- Validar IDs recebidos de fora (formato, tamanho, origem confiável). Gerar um UUID quando o ID estiver ausente ou for inválido, conforme a política da spec.
+- ID recebido só é aceito se casar com o formato permitido (padrão: UUID ou `[A-Za-z0-9._-]{1,128}`), sem caracteres de controle ou quebras de linha, e se a configuração confiar em IDs externos. Senão, gerar um UUID (ADR-0005).
 
 ### Contexto e MDC
 
@@ -143,14 +145,14 @@ Atualize `README.md` e `docs/architecture.md` quando a mudança alterar contrato
 ### Extração de contexto de negócio
 
 - Extrair só os campos autorizados por allowlist. Nunca varrer payloads, headers ou objetos inteiros.
-- No Spring MVC, preferir o DTO já desserializado.
-- SpEL só a partir de configuração confiável, com avaliação restrita.
+- MVP (ADR-0003): headers por YAML e `@ContextField` em componentes de record, lidos no `RequestBodyAdvice.afterBodyRead`. **Proibido:** descoberta por convenção de nomes e JsonPath sobre o body.
+- SpEL (fase 2) só a partir de configuração confiável, com avaliação restrita.
 - Limitar tamanho, quantidade, profundidade e caracteres de controle.
 
 ### Dados sensíveis
 
 - Nunca registrar credenciais, tokens, `Authorization`, cookies, chaves Pix ou dados pessoais sem uma política explícita na spec.
-- Hash simples não anonimiza. Evitar dados de baixa entropia, ou avaliar HMAC.
+- `FieldPolicy`: `ALLOW`, `MASK`, `HMAC`, `DROP`. **Não existe `HASH`** (ADR-0004). A chave do HMAC vem da aplicação e nunca fica em arquivo versionado.
 
 ### Propagação
 
@@ -163,3 +165,10 @@ Atualize `README.md` e `docs/architecture.md` quando a mudança alterar contrato
 - Sem exceções silenciosas, sem logs duplicados e sem conteúdo sensível em mensagens de diagnóstico.
 - Sem IDs de alta cardinalidade como tags de métricas.
 - Não anunciar ganho ou overhead sem medição reproduzível.
+
+### Testes específicos do projeto
+
+- **Verificar pelo log, não pelo MDC.** Capture os eventos com um `ListAppender` do Logback e verifique o valor de contexto em cada linha de log. `MDC.get(...)` direto só em testes do adaptador `mdc`.
+- **Prova de não vazamento:** execute duas requisições em sequência num executor de **uma thread** e verifique que a segunda não herdou nenhum valor da primeira.
+- **Coexistência:** com Micrometer Tracing ativo, `traceId` e `spanId` continuam presentes depois que o escopo da biblioteca fecha.
+- **Exceção e escopos aninhados:** o contexto externo é restaurado em ambos os casos.
