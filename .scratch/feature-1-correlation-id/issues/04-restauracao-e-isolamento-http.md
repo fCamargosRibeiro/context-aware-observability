@@ -23,7 +23,7 @@
 
 ## Evidências
 
-**Implementado em 2026-12-05 com a skill `tdd`, no seam 1 (MockMvc e servidor embarcado). Revisado e aceito em 2026-12-05 (commit `9b6a4d5`).**
+**Implementado em 2026-12-05 com a skill `tdd`, no seam 1 (MockMvc e servidor embarcado). Revisado e aceito em 2026-12-05 (commit `651e6b0`).**
 
 | CA | Teste | Ciclo |
 |---|---|---|
@@ -40,7 +40,7 @@
 - Fixtures de teste: `/probe/fail`, `/probe/fail-handled` com `ProbeExceptionHandler` (409), `/probe/concurrent` com a barreira de `ConcurrencyBarrierConfiguration` (só nos contextos que a importam) e `ErrorPageLoggingConfiguration`, um `ErrorAttributes` que registra um evento ao montar a página de erro.
 - Primeira execução do CA-15 falhou por defeito da fixture (`@RequestParam` sem nome, o build não usa `-parameters`), corrigido antes da verificação.
 
-**Correções da revisão de 2026-12-05 (`/code-review` contra `0cd8742`):**
+**Correções da revisão de 2026-12-05 (`/code-review` contra `834e6a1`):**
 
 - O 500 perdia o header quando algo o limpava antes do erro (`response.reset()`) ou quando o contêiner não o preservava. Agora o dispatch de erro repõe o header se `return-in-response` estiver ligado, a resposta não tiver sido enviada e o header estiver ausente; o da aplicação prevalece. Teste `CorrelationIdEmbeddedServerComponentTest.givenEndpointThatResetsResponseBeforeUnhandledException_…` com o endpoint `/probe/fail-after-reset`: RED (header ausente no 500) → GREEN.
 - Testes do servidor embarcado com blocos `// given`, `// when`, `// then` completos; leitura do ID registrado via `singleElement()` antes de usar o valor; barreira do CA-15 reiniciada a cada teste.

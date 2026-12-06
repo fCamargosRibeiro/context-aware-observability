@@ -20,7 +20,7 @@ Os módulos de tracer do Boot 4 são declarados explicitamente na suíte de comp
 
 ## Evidências
 
-**Implementado em 2026-12-06 com a skill `tdd`, no seam 1 (MockMvc com a aplicação de teste). Aguarda revisão independente e aceite do mantenedor.**
+**Implementado em 2026-12-06 com a skill `tdd`, no seam 1 (MockMvc com a aplicação de teste). Revisado e aceito em 2026-12-06 (commit `4e5befd`).**
 
 | CA | Teste | Ciclo |
 |---|---|---|

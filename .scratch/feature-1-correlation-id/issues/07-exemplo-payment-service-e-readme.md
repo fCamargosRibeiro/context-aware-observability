@@ -25,7 +25,7 @@ Atualizar o `docs/architecture.md` §4 se algum pacote divergir da tabela.
 
 ## Evidências
 
-**Implementado em 2026-12-06 com a skill `tdd`, no seam "Exemplo" da spec (a aplicação de exemplo inteira, com a chamada do README e a saída formatada do console). Aguarda revisão independente e aceite do mantenedor.**
+**Implementado em 2026-12-06 com a skill `tdd`, no seam "Exemplo" da spec (a aplicação de exemplo inteira, com a chamada do README e a saída formatada do console). Revisado e aceito em 2026-12-06 (commit `85653f3`).**
 
 | Item | Evidência | Ciclo |
 |---|---|---|

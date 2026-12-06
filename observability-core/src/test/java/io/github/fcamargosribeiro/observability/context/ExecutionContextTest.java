@@ -16,6 +16,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ExecutionContextTest {
 
+    // CA-19: dentro de um escopo, o ID é retornado
     @Test
     void givenOpenScopeWithCorrelationId_whenCurrentContextIsRead_thenReturnsCorrelationId() {
         // given
@@ -225,6 +226,7 @@ class ExecutionContextTest {
         assertThat(events).containsExactly("activate A", "activate B", "restore B", "restore A");
     }
 
+    // CA-19: fora de qualquer escopo, nenhum ID é retornado
     @Test
     void givenNoOpenScope_whenCurrentContextIsRead_thenHasNoCorrelationId() {
         // given: nenhuma abertura de escopo nesta thread

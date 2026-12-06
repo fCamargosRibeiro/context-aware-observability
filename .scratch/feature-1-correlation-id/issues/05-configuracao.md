@@ -21,7 +21,7 @@
 
 ## Evidências
 
-**Implementado em 2026-12-05 com a skill `tdd`, nos seams da spec: inicialização (CA-20), seam 1 (CA-12 e CA-13) e artefato do starter (CA-23). Aguarda revisão independente e aceite do mantenedor.**
+**Implementado em 2026-12-05 com a skill `tdd`, nos seams da spec: inicialização (CA-20), seam 1 (CA-12 e CA-13) e artefato do starter (CA-23). Revisado e aceito em 2026-12-06 (commits `433bf00` e `7209b80`).**
 
 | CA | Teste | Ciclo |
 |---|---|---|
@@ -44,7 +44,7 @@
 
 Comando: `.\gradlew.bat check --rerun-tasks`. Resultado: `BUILD SUCCESSFUL in 10s`, 100 testes, 0 falhas, 0 erros, 0 ignorados.
 
-**Correções da revisão de 2026-12-06 (`/code-review` contra `9b6a4d5`):**
+**Correções da revisão de 2026-12-06 (`/code-review` contra `651e6b0`):**
 
 - Em 2026-12-06, o mantenedor reaprovou o RF-12, o CA-20 e a tabela de casos de erro da SPEC-001 com as validações ampliadas. Os sete casos acrescentados a `StarterStartupComponentTest.invalidConfigurations` cobrem os valores de header `' X-Correlation-Id'`, `'X Correlation Id'`, `'X-Correlation-Id:'` e um nome com CR/LF, além das chaves do MDC `'traceId '`, `' correlationId'` e `'correlation\nId'`. Os testes passam os valores diretamente ao ambiente para preservar os espaços. RED (contexto subia nos 7) → GREEN.
 - **`enabled` com a conversão do binder:** `@ConditionalOnBooleanProperty` só aceita o texto `true`, e `on`, `yes` e `1` desligavam o starter. Agora cada auto-configuração usa uma `Condition` aninhada (`StarterEnabled`) com `Binder`, repetida nas duas porque as fronteiras de componente não permitem compartilhar uma classe interna. Testes `givenEnabledSpelledAsBinderTrue_…` e `givenDisabledSpelledAsBinderFalse_…`. RED (`on`, `yes`, `1`) → GREEN.

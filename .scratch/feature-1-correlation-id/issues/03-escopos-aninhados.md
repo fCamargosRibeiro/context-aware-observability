@@ -17,7 +17,7 @@
 
 ## Evidências
 
-**Implementado em 2026-12-05 com a skill `tdd`, nos seams combinados. Revisado e aceito em 2026-12-05 (commit `0cd8742`).**
+**Implementado em 2026-12-05 com a skill `tdd`, nos seams combinados. Revisado e aceito em 2026-12-05 (commit `834e6a1`).**
 
 | CA | Teste | Ciclo |
 |---|---|---|
