@@ -1,8 +1,15 @@
 package io.github.fcamargosribeiro.observability.mdc;
 
+import io.github.fcamargosribeiro.observability.autoconfigure.api.ContextAwareProperties;
 import io.github.fcamargosribeiro.observability.context.api.ContextActivationListener;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Condition;
+import org.springframework.context.annotation.ConditionContext;
+import org.springframework.context.annotation.Conditional;
+import org.springframework.core.type.AnnotatedTypeMetadata;
 
 /**
  * Expõe a projeção no MDC como {@link ContextActivationListener}, um tipo do {@code api} do core, para que as
@@ -10,11 +17,25 @@ import org.springframework.context.annotation.Bean;
  * Pública apenas porque o Spring exige; não faz parte da API suportada.
  */
 @AutoConfiguration
+@Conditional(MdcAutoConfiguration.StarterEnabled.class)
+@EnableConfigurationProperties(ContextAwareProperties.class)
 public class MdcAutoConfiguration {
 
     /** O nome do bean é o contrato com as integrações, que o injetam por {@code @Qualifier}. */
     @Bean
-    ContextActivationListener contextAwareMdcProjection() {
-        return new MdcProjection();
+    ContextActivationListener contextAwareMdcProjection(ContextAwareProperties properties) {
+        return new MdcProjection(properties.correlation().mdcKey());
+    }
+
+    /**
+     * {@code context-aware.enabled} convertido como o binder ({@code true/on/yes/1}, {@code false/off/no/0}), ao
+     * contrário de {@code @ConditionalOnBooleanProperty}, que só aceita {@code true}. Repetida na auto-configuração
+     * web porque as fronteiras de componente não permitem compartilhar uma classe interna.
+     */
+    static final class StarterEnabled implements Condition {
+        @Override
+        public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+            return Binder.get(context.getEnvironment()).bind("context-aware.enabled", Boolean.class).orElse(true);
+        }
     }
 }

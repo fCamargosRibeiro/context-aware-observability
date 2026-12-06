@@ -25,7 +25,7 @@ A quantidade de valores é verificada antes do conteúdo. O `CorrelationIdResolv
 
 ## Evidências
 
-**Implementado em 2026-12-04 com a skill `tdd`, nos seams combinados (borda HTTP e `api` do core). Aguarda revisão independente e aceite do mantenedor.**
+**Implementado em 2026-12-04 com a skill `tdd`, nos seams combinados (borda HTTP e `api` do core). Revisado e aceito em 2026-12-05 (commit `0ac9288`).**
 
 | CA | Teste | Ciclo |
 |---|---|---|

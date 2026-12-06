@@ -16,15 +16,22 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-autoconfigure")
     implementation("org.slf4j:slf4j-api")
 
+    // Gera META-INF/spring-configuration-metadata.json para a IDE (RNF-07).
+    annotationProcessor(platform("org.springframework.boot:spring-boot-dependencies:$springBootVersion"))
+    annotationProcessor("org.springframework.boot:spring-boot-configuration-processor")
+
     // Web MVC e Servlet vêm da aplicação; o starter só os usa quando presentes.
     compileOnly(platform("org.springframework.boot:spring-boot-dependencies:$springBootVersion"))
     compileOnly("org.springframework:spring-webmvc")
     compileOnly("jakarta.servlet:jakarta.servlet-api")
 
-    // Suíte unitária: só o teste de arquitetura (CA-21), sem Spring.
+    // Suíte unitária, sem contexto Spring: arquitetura (CA-21) e metadata empacotada no JAR (CA-23).
     testImplementation(platform("org.springframework.boot:spring-boot-dependencies:$springBootVersion"))
     testImplementation("org.junit.jupiter:junit-jupiter")
+    testImplementation("org.assertj:assertj-core")
     testImplementation("com.tngtech.archunit:archunit-junit6:$archunitVersion")
+    // Leitor da metadata usado pelas ferramentas do Spring Boot; só para o teste do CA-23.
+    testImplementation("org.springframework.boot:spring-boot-configuration-metadata")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
@@ -48,6 +55,22 @@ testing {
             }
         }
     }
+}
+
+// CA-23: o teste lê a metadata do JAR gerado, não das classes compiladas.
+// O caminho absoluto fica fora da chave de cache: só o conteúdo do JAR é entrada do teste.
+abstract class StarterJarArgument : CommandLineArgumentProvider {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val jar: RegularFileProperty
+
+    override fun asArguments() = listOf("-Dstarter.jar=${jar.get().asFile.absolutePath}")
+}
+
+tasks.named<Test>("test") {
+    val argument = objects.newInstance<StarterJarArgument>()
+    argument.jar.set(tasks.named<Jar>("jar").flatMap { it.archiveFile })
+    jvmArgumentProviders.add(argument)
 }
 
 tasks.named("check") {

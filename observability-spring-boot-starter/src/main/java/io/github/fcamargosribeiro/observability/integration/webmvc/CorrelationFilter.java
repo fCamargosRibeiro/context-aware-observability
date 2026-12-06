@@ -27,21 +27,21 @@ import java.util.List;
  */
 class CorrelationFilter extends OncePerRequestFilter {
 
-    static final String HEADER = "X-Correlation-Id";
-
     private static final String RESOLVED_ID_ATTRIBUTE = CorrelationFilter.class.getName() + ".RESOLVED_ID";
 
     private static final Logger LOG = LoggerFactory.getLogger(CorrelationFilter.class);
 
     private final CorrelationIdResolver resolver;
     private final ContextActivationListener projection;
+    private final String header;
     private final boolean returnInResponse;
     private final boolean trustInbound;
 
-    CorrelationFilter(CorrelationIdResolver resolver, ContextActivationListener projection,
+    CorrelationFilter(CorrelationIdResolver resolver, ContextActivationListener projection, String header,
                       boolean returnInResponse, boolean trustInbound) {
         this.resolver = resolver;
         this.projection = projection;
+        this.header = header;
         this.returnInResponse = returnInResponse;
         this.trustInbound = trustInbound;
     }
@@ -60,8 +60,8 @@ class CorrelationFilter extends OncePerRequestFilter {
             // Mesmo ID da requisição original: sem resolver de novo e sem novo diagnóstico.
             try (ContextScope scope = ExecutionContext.empty().withCorrelationId(resolvedId).open(projection)) {
                 // Repõe o header se algo o limpou antes do erro (ex.: response.reset()); o da aplicação prevalece.
-                if (returnInResponse && !response.isCommitted() && !response.containsHeader(HEADER)) {
-                    response.setHeader(HEADER, resolvedId);
+                if (returnInResponse && !response.isCommitted() && !response.containsHeader(header)) {
+                    response.setHeader(header, resolvedId);
                 }
                 chain.doFilter(request, response);
             }
@@ -76,15 +76,15 @@ class CorrelationFilter extends OncePerRequestFilter {
             resolution.rejectionReason().ifPresent(reason ->
                     LOG.debug("Inbound correlation ID rejected ({}); a new one was generated", reason));
             if (returnInResponse) {
-                response.setHeader(HEADER, correlationId);
+                response.setHeader(header, correlationId);
             }
             chain.doFilter(request, response);
         }
     }
 
     /** A Servlet API permite {@code getHeaders} devolver {@code null} quando o contêiner nega acesso aos headers. */
-    private static List<String> receivedValues(HttpServletRequest request) {
-        Enumeration<String> values = request.getHeaders(HEADER);
+    private List<String> receivedValues(HttpServletRequest request) {
+        Enumeration<String> values = request.getHeaders(header);
         return values == null ? List.of() : Collections.list(values);
     }
 }

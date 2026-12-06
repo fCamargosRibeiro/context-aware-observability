@@ -13,14 +13,46 @@
 
 **Status:** ready-for-agent
 
-- [ ] CA-12: com confiança ligada, `header=X-Trace-Ref` e `mdc-key=correlation_id`, os logs usam `correlation_id`, a resposta traz em `X-Trace-Ref` o valor recebido e um `X-Correlation-Id` recebido é ignorado
-- [ ] CA-13: a mesma aplicação sem o starter e com `enabled=false` responde de forma equivalente quanto à correlação: sem header nem chave no endpoint sem instrumentação, e valores coincidentes quando a própria aplicação define `X-Correlation-Id` e `correlationId`
-- [ ] CA-20: com o starter habilitado, `header` ou `mdc-key` em branco, ou `mdc-key` igual a `traceId` ou `spanId`, faz a inicialização falhar nomeando a propriedade completa. Com as propriedades omitidas, o contexto inicia com os padrões. Com `enabled=false`, o contexto inicia sem beans do starter, com propriedades omitidas e com cada configuração inválida
-- [ ] CA-23: `META-INF/spring-configuration-metadata.json` do JAR traz nome, tipo, descrição e padrão das cinco propriedades, conforme a tabela da spec
-- [ ] `.\gradlew.bat check` executado com sucesso, sem regressão
+- [x] CA-12: com confiança ligada, `header=X-Trace-Ref` e `mdc-key=correlation_id`, os logs usam `correlation_id`, a resposta traz em `X-Trace-Ref` o valor recebido e um `X-Correlation-Id` recebido é ignorado
+- [x] CA-13: a mesma aplicação sem o starter e com `enabled=false` responde de forma equivalente quanto à correlação: sem header nem chave no endpoint sem instrumentação, e valores coincidentes quando a própria aplicação define `X-Correlation-Id` e `correlationId`
+- [x] CA-20: com o starter habilitado, `header` ou `mdc-key` em branco, ou `mdc-key` igual a `traceId` ou `spanId`, faz a inicialização falhar nomeando a propriedade completa. Com as propriedades omitidas, o contexto inicia com os padrões. Com `enabled=false`, o contexto inicia sem beans do starter, com propriedades omitidas e com cada configuração inválida
+- [x] CA-23: `META-INF/spring-configuration-metadata.json` do JAR traz nome, tipo, descrição e padrão das cinco propriedades, conforme a tabela da spec
+- [x] `.\gradlew.bat check` executado com sucesso, sem regressão
 
 ## Evidências
 
-_(preencher na implementação)_
+**Implementado em 2026-12-05 com a skill `tdd`, nos seams da spec: inicialização (CA-20), seam 1 (CA-12 e CA-13) e artefato do starter (CA-23). Aguarda revisão independente e aceite do mantenedor.**
+
+| CA | Teste | Ciclo |
+|---|---|---|
+| CA-20 | `StarterStartupComponentTest.givenStarterDisabled_…` (`WebApplicationContextRunner` com as duas auto-configurações) | RED (5 beans do starter registrados) → GREEN |
+| CA-20 | `StarterStartupComponentTest.givenInvalidConfiguration_…` (6 variantes: `header` vazio e só espaços, `mdc-key` vazia, só espaços, `traceId` e `spanId`) | RED (contexto subia nas 6) → GREEN. A causa raiz nomeia a propriedade completa |
+| CA-20 | `…givenStarterDisabledAndInvalidConfiguration_…` (as mesmas 6 variantes) e `…givenPropertiesOmitted_…` | Sem RED (a condição e os padrões vieram dos ciclos anteriores). Mutações temporárias: sem a condição de `enabled` na auto-configuração web, os 6 casos desabilitados falharam; com o padrão de `mdc-key` trocado, o caso das propriedades omitidas falhou. Restaurado |
+| CA-12 | `CustomCorrelationNamesComponentTest.givenCustomHeaderAndMdcKey_…` (MockMvc, `X-Trace-Ref` e `X-Correlation-Id` na mesma requisição) | RED (resposta sem `X-Trace-Ref`) → GREEN |
+| CA-13 | `StarterDisabledComponentTest.givenSameCallToAppWithoutStarterAndWithStarterDisabled_…` (servidor embarcado, endpoints `/probe` e `/probe/own-correlation`) | Sem RED (`enabled` já implementado no CA-20). Mutação temporária (condição de `enabled` removida das duas auto-configurações): `/probe` falhou, com um UUID no header. `/probe/own-correlation` não detecta essa mutação por definição: pelo RF-08, o header e a chave gravados pela aplicação prevalecem também com o starter ligado. Restaurado |
+| CA-23 | `ConfigurationMetadataTest.givenStarterJar_…` (lê o JAR gerado com `ConfigurationMetadataRepositoryJsonBuilder`) | RED (JAR sem `spring-configuration-metadata.json`) → GREEN |
+
+**Decisões de implementação:**
+
+- `context-aware.enabled` é lido por `@ConditionalOnBooleanProperty(matchIfMissing = true)` nas duas auto-configurações (`mdc` e `integration.webmvc`). Desligado, as propriedades nem chegam a ser vinculadas, por isso as validações não rodam.
+- A validação fica no construtor compacto de `ContextAwareProperties.Correlation` e lança `IllegalArgumentException` com o nome completo da propriedade. A comparação com `traceId` e `spanId` distingue caixa, como na spec.
+- `ContextAwareProperties` ganhou `enabled`, `correlation.header` e `correlation.mdc-key`. `enabled` existe no record para que a metadata o descreva; quem o aplica é a condição.
+- `CorrelationFilter` recebe o nome do header, e `MdcProjection` a chave. As constantes fixas saíram.
+- A metadata é gerada pelo `spring-boot-configuration-processor` (BOM do Boot), a partir dos `@param` dos records. O teste usa `spring-boot-configuration-metadata` (BOM do Boot, só na suíte unitária), e o Gradle passa o caminho do JAR ao teste.
+- **Referência "sem o starter" no CA-13:** a mesma aplicação de teste com as duas auto-configurações do starter em `spring.autoconfigure.exclude`. É o efeito de não ter a dependência, sem precisar de um segundo classpath.
+- Fixture de teste: `/probe/own-correlation`, que grava `X-Correlation-Id` e `correlationId` próprios.
+
+Comando: `.\gradlew.bat check --rerun-tasks`. Resultado: `BUILD SUCCESSFUL in 10s`, 100 testes, 0 falhas, 0 erros, 0 ignorados.
+
+**Correções da revisão de 2026-12-06 (`/code-review` contra `9b6a4d5`):**
+
+- **Validação além do CA-20 (autorizada pelo mantenedor em 2026-12-06):** `header` precisa ser um nome de header HTTP válido (token da RFC 9110), e `mdc-key` não pode ter espaço nas pontas nem caractere de controle. Novos casos em `StarterStartupComponentTest.invalidConfigurations` (`' X-Correlation-Id'`, `'X Correlation Id'`, `'X-Correlation-Id:'`, CR/LF, `'traceId '`, `' correlationId'`, `'correlation\nId'`), passados ao ambiente sem o `withPropertyValues`, que apara espaços. RED (contexto subia nos 7) → GREEN. A spec ainda descreve só o caso em branco; atualizá-la é decisão do mantenedor.
+- **`enabled` com a conversão do binder:** `@ConditionalOnBooleanProperty` só aceita o texto `true`, e `on`, `yes` e `1` desligavam o starter. Agora cada auto-configuração usa uma `Condition` aninhada (`StarterEnabled`) com `Binder`, repetida nas duas porque as fronteiras de componente não permitem compartilhar uma classe interna. Testes `givenEnabledSpelledAsBinderTrue_…` e `givenDisabledSpelledAsBinderFalse_…`. RED (`on`, `yes`, `1`) → GREEN.
+- **Construtores dos records do `api`:** sem sobrecargas. Os componentes novos são o contrato da spec aprovada, e não há versão publicada para manter compatível.
+- `ConfigurationMetadataTest` falha com mensagem clara quando falta a propriedade `starter.jar` (execução fora do Gradle).
+- O caminho do JAR vai ao teste por um `CommandLineArgumentProvider` com `@InputFile @PathSensitive(NONE)`, e o caminho absoluto sai da chave de cache.
+- `docs/architecture.md` §5 descreve `enabled` e as validações.
+
+Comando: `.\gradlew.bat check --rerun-tasks`. Resultado: `BUILD SUCCESSFUL in 14s`, 122 testes, 0 falhas, 0 erros.
 
 ## Comments

@@ -8,15 +8,21 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Condition;
+import org.springframework.context.annotation.ConditionContext;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.core.Ordered;
+import org.springframework.core.type.AnnotatedTypeMetadata;
 
 /**
  * Registra o filtro de correlação em aplicações web servlet.
  * Pública apenas porque o Spring exige; não faz parte da API suportada.
  */
 @AutoConfiguration(afterName = "io.github.fcamargosribeiro.observability.mdc.MdcAutoConfiguration")
+@Conditional(WebMvcCorrelationAutoConfiguration.StarterEnabled.class)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @EnableConfigurationProperties(ContextAwareProperties.class)
 public class WebMvcCorrelationAutoConfiguration {
@@ -32,12 +38,20 @@ public class WebMvcCorrelationAutoConfiguration {
             // Pelo nome: ContextActivationListener é público, e a aplicação pode declarar os seus próprios beans.
             @Qualifier("contextAwareMdcProjection") ContextActivationListener projection) {
         var correlation = properties.correlation();
-        var filter = new CorrelationFilter(new CorrelationIdResolver(), projection,
+        var filter = new CorrelationFilter(new CorrelationIdResolver(), projection, correlation.header(),
                 correlation.returnInResponse(), correlation.trustInbound());
         var registration = new FilterRegistrationBean<>(filter);
         registration.setOrder(FILTER_ORDER);
         // ERROR: o encaminhamento para a página de erro mantém o ID da requisição (CA-25). ASYNC fica fora (feature 5).
         registration.setDispatcherTypes(DispatcherType.REQUEST, DispatcherType.ERROR);
         return registration;
+    }
+
+    /** Igual à de {@code MdcAutoConfiguration}: {@code context-aware.enabled} convertido como o binder. */
+    static final class StarterEnabled implements Condition {
+        @Override
+        public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+            return Binder.get(context.getEnvironment()).bind("context-aware.enabled", Boolean.class).orElse(true);
+        }
     }
 }

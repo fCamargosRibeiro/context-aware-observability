@@ -24,7 +24,7 @@ O `samples/payment-service` não entra aqui (ticket 07).
 
 ## Evidências
 
-**Implementado em 2026-12-03 com a skill `tdd`. Aguarda revisão independente e aceite do mantenedor.**
+**Implementado em 2026-12-03 com a skill `tdd`. Revisado e aceito em 2026-12-04 (commit `4922209`).**
 
 | CA | Teste | Ciclo |
 |---|---|---|

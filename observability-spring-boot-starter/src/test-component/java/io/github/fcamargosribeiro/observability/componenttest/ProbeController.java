@@ -5,6 +5,7 @@ import io.github.fcamargosribeiro.observability.context.api.ExecutionContext;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -45,6 +46,23 @@ class ProbeController {
         LOG.info("probe handled");
         return ExecutionContext.current().correlationId().orElse("");
     }
+
+    /**
+     * Instrumentação própria da aplicação: grava o seu {@code X-Correlation-Id} na resposta e o seu
+     * {@code correlationId} no MDC do evento (CA-13).
+     */
+    @GetMapping("/probe/own-correlation")
+    void ownCorrelation(HttpServletResponse response) {
+        response.setHeader("X-Correlation-Id", APP_DEFINED_ID);
+        MDC.put("correlationId", APP_DEFINED_ID);
+        try {
+            LOG.info("probe with its own correlation");
+        } finally {
+            MDC.remove("correlationId");
+        }
+    }
+
+    static final String APP_DEFINED_ID = "app-defined-id";
 
     /** Registra um evento e lança uma exceção que nenhum handler da aplicação trata. */
     @GetMapping("/probe/fail")

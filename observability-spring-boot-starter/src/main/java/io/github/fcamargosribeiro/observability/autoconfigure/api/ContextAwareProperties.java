@@ -3,21 +3,59 @@ package io.github.fcamargosribeiro.observability.autoconfigure.api;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
+import java.util.Set;
+
 /**
  * Propriedades {@code context-aware.*}: contrato público de configuração do starter.
  *
- * @param correlation configuração do Correlation ID
+ * @param enabled     Habilita o starter. Desligado, nenhum bean dele é registrado e as validações não rodam.
+ * @param correlation Configuração do Correlation ID.
  */
 @ConfigurationProperties("context-aware")
-public record ContextAwareProperties(@DefaultValue Correlation correlation) {
+public record ContextAwareProperties(@DefaultValue("true") boolean enabled, @DefaultValue Correlation correlation) {
 
     /**
-     * @param returnInResponse devolve o Correlation ID no header de resposta (padrão {@code true})
-     * @param trustInbound     preserva um Correlation ID válido recebido; desligado (padrão), o serviço se comporta
-     *                         como serviço de borda e sempre gera um ID novo (ADR-0005)
+     * @param header           Nome do header HTTP lido na entrada e devolvido na resposta.
+     * @param mdcKey           Chave do MDC em que o Correlation ID é projetado. Não pode ser traceId nem spanId,
+     *                         reservadas ao tracing.
+     * @param returnInResponse Devolve o Correlation ID no header de resposta.
+     * @param trustInbound     Preserva um Correlation ID válido recebido. Desligado, o serviço se comporta como serviço
+     *                         de borda e sempre gera um ID novo (ADR-0005).
      */
     public record Correlation(
+            @DefaultValue("X-Correlation-Id") String header,
+            @DefaultValue("correlationId") String mdcKey,
             @DefaultValue("true") boolean returnInResponse,
             @DefaultValue("false") boolean trustInbound) {
+
+        private static final Set<String> TRACING_MDC_KEYS = Set.of("traceId", "spanId");
+
+        /** Falha na inicialização, nomeando a propriedade, em vez de falhar em silêncio nas requisições (RF-12). */
+        public Correlation {
+            if (header == null || header.isBlank()) {
+                throw new IllegalArgumentException("context-aware.correlation.header must not be blank");
+            }
+            if (!isHttpToken(header)) {
+                throw new IllegalArgumentException(
+                        "context-aware.correlation.header must be a valid HTTP header name (RFC 9110 token)");
+            }
+            if (mdcKey == null || mdcKey.isBlank()) {
+                throw new IllegalArgumentException("context-aware.correlation.mdc-key must not be blank");
+            }
+            if (!mdcKey.equals(mdcKey.strip()) || mdcKey.chars().anyMatch(Character::isISOControl)) {
+                throw new IllegalArgumentException(
+                        "context-aware.correlation.mdc-key must not have surrounding whitespace or control characters");
+            }
+            if (TRACING_MDC_KEYS.contains(mdcKey)) {
+                throw new IllegalArgumentException(
+                        "context-aware.correlation.mdc-key must not be '" + mdcKey + "', which is reserved for tracing");
+            }
+        }
+
+        /** {@code token = 1*tchar}: letras e dígitos ASCII e {@code !#$%&'*+-.^_`|~} (RFC 9110 §5.6.2). */
+        private static boolean isHttpToken(String value) {
+            return value.chars().allMatch(c -> c < 128
+                    && (Character.isLetterOrDigit(c) || "!#$%&'*+-.^_`|~".indexOf(c) >= 0));
+        }
     }
 }

@@ -23,7 +23,7 @@
 
 ## Evidências
 
-**Implementado em 2026-12-05 com a skill `tdd`, no seam 1 (MockMvc e servidor embarcado). Aguarda revisão independente e aceite do mantenedor.**
+**Implementado em 2026-12-05 com a skill `tdd`, no seam 1 (MockMvc e servidor embarcado). Revisado e aceito em 2026-12-05 (commit `9b6a4d5`).**
 
 | CA | Teste | Ciclo |
 |---|---|---|
@@ -37,6 +37,8 @@
 
 - O filtro é registrado para `REQUEST` e `ERROR` (o `FilterRegistrationBean` registra só `REQUEST` por padrão) e não pula o dispatch de erro. `ASYNC` continua fora (feature 5).
 - No primeiro passo, o ID resolvido fica num atributo da requisição. No dispatch de erro, o filtro reabre o escopo com esse ID, sem resolver de novo e sem novo diagnóstico (CA-25).
+- Fixtures de teste: `/probe/fail`, `/probe/fail-handled` com `ProbeExceptionHandler` (409), `/probe/concurrent` com a barreira de `ConcurrencyBarrierConfiguration` (só nos contextos que a importam) e `ErrorPageLoggingConfiguration`, um `ErrorAttributes` que registra um evento ao montar a página de erro.
+- Primeira execução do CA-15 falhou por defeito da fixture (`@RequestParam` sem nome, o build não usa `-parameters`), corrigido antes da verificação.
 
 **Correções da revisão de 2026-12-05 (`/code-review` contra `0cd8742`):**
 
@@ -44,8 +46,6 @@
 - Testes do servidor embarcado com blocos `// given`, `// when`, `// then` completos; leitura do ID registrado via `singleElement()` antes de usar o valor; barreira do CA-15 reiniciada a cada teste.
 - `docs/architecture.md` §5 descreve o dispatch `ERROR`.
 - **Limitação registrada** (`docs/architecture.md` §5): o evento do contêiner com o stack trace da exceção não tratada sai sem `correlationId`, porque é emitido entre o fechamento do escopo da requisição e a reabertura no dispatch de erro.
-- Fixtures de teste: `/probe/fail`, `/probe/fail-handled` com `ProbeExceptionHandler` (409), `/probe/concurrent` com a barreira de `ConcurrencyBarrierConfiguration` (só nos contextos que a importam) e `ErrorPageLoggingConfiguration`, um `ErrorAttributes` que registra um evento ao montar a página de erro.
-- Primeira execução do CA-15 falhou por defeito da fixture (`@RequestParam` sem nome, o build não usa `-parameters`), corrigido antes da verificação.
 
 Comando: `.\gradlew.bat check --rerun-tasks`. Resultado: `BUILD SUCCESSFUL in 8s`, 81 testes, 0 falhas, 0 erros. Depois das correções da revisão: `BUILD SUCCESSFUL in 9s`, 82 testes, 0 falhas, 0 erros.
 
