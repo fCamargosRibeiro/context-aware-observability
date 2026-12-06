@@ -19,7 +19,7 @@ Atualizar o `docs/architecture.md` §4 se algum pacote divergir da tabela.
 
 - [x] CA-24: com o formato de log do exemplo, a chamada do README produz uma linha do endpoint com o mesmo Correlation ID do header da resposta
 - [x] O README cobre instalação, propriedades, borda × serviço interno e a limitação ao processamento síncrono
-- [ ] Nenhuma chave de domínio fora de `samples/` (a revisão confirma)
+- [x] Nenhuma chave de domínio fora de `samples/` (a revisão confirma)
 - [x] `docs/architecture.md` §4 coerente com os pacotes reais
 - [x] `.\gradlew.bat check` executado com sucesso, sem regressão
 
