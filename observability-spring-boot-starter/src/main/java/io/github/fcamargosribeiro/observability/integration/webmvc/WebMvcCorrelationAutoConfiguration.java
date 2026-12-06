@@ -25,7 +25,9 @@ public class WebMvcCorrelationAutoConfiguration {
 
     @Bean
     FilterRegistrationBean<CorrelationFilter> contextAwareCorrelationFilter(ContextAwareProperties properties) {
-        var filter = new CorrelationFilter(new CorrelationIdResolver(), properties.correlation().returnInResponse());
+        var correlation = properties.correlation();
+        var filter = new CorrelationFilter(
+                new CorrelationIdResolver(), correlation.returnInResponse(), correlation.trustInbound());
         var registration = new FilterRegistrationBean<>(filter);
         registration.setOrder(FILTER_ORDER);
         return registration;

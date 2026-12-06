@@ -1,11 +1,11 @@
-Approved: 2026-12-04
+Approved: 2026-12-05
 Status: ready-for-agent
 
 # SPEC-001: Correlation ID de ponta a ponta, com escopo de contexto seguro
 
 - **ID:** SPEC-001
 - **Feature:** 1 (`docs/architecture.md` §8)
-- **Status da spec:** APPROVED
+- **Status da spec:** APPROVED (RF-04, RF-06, CA-03 e CA-06 ajustados após a revisão do ticket 02 e reaprovados em 2026-12-05)
 - **ADRs relacionados:** ADR-0001, ADR-0002, ADR-0005, ADR-0006, ADR-0007, ADR-0010
 - **Decisões de base:** `docs/architecture.md` §9 (itens 1 a 6)
 
@@ -68,9 +68,9 @@ O contexto de execução é a fonte do ID. Enquanto o filtro atende a requisiç�
 - **RF-01:** Abrir um escopo de contexto para o processamento síncrono da requisição servlet e fechá-lo ao sair da cadeia, inclusive com exceção.
 - **RF-02:** Ler um único header configurável (padrão `X-Correlation-Id`). Com `trust-inbound=false` (padrão), ignorar a entrada e gerar um UUID v4 canônico minúsculo sem diagnóstico. Com `true`, aplicar RF-03 a RF-06. Toda geração usa o mesmo formato UUID v4.
 - **RF-03:** Com a confiança ligada, gerar o ID sem diagnóstico quando o header estiver ausente ou tiver um único valor vazio ou composto apenas por espaços ASCII (U+0020).
-- **RF-04:** Verificar a quantidade de valores antes de examinar seu conteúdo. Com a confiança ligada, rejeitar dois ou mais valores, inclusive iguais ou vazios.
+- **RF-04:** Verificar a quantidade de valores antes de examinar seu conteúdo. Com a confiança ligada, rejeitar dois ou mais valores, inclusive iguais ou vazios. Um valor único com vírgula conta como dois ou mais valores, porque um intermediário pode juntar linhas repetidas do header numa só, separada por vírgula (RFC 9110 §5.3).
 - **RF-05:** Com a confiança ligada, a rejeição por repetição, formato, tamanho ou caractere de controle gera um novo ID. Depois de projetá-lo no MDC, emitir um único evento DEBUG com o motivo da rejeição, sem incluir o valor recebido.
-- **RF-06:** Aceitar o valor único entregue pelo Servlet quando corresponder integralmente a `[A-Za-z0-9._-]{1,128}`. Preservar a grafia exata. Espaços nas extremidades de um ID, tabulações e quebras de linha invalidam o valor.
+- **RF-06:** Aceitar o valor único entregue pelo Servlet quando corresponder integralmente a `[A-Za-z0-9._-]{1,128}`. Preservar a grafia exata. Espaços nas extremidades do valor recebido pelo resolver, espaços internos, tabulações e quebras de linha invalidam o valor. Espaços e tabulações nas extremidades do header são removidos pela camada HTTP antes de o valor chegar ao Servlet (RFC 9110, verificado no Tomcat embarcado em 2026-12-04) e não fazem parte do valor entregue.
 
 - **RF-07:** Durante o processamento síncrono da requisição, o starter projeta o Correlation ID do escopo ativo na chave configurada do MDC (padrão `correlationId`). Se a aplicação abrir um escopo aninhado pela API pública do core na mesma thread, os eventos passam a usar o ID desse escopo. Ao fechar cada escopo, inclusive após exceção, o starter restaura o valor anterior da chave ou a remove se antes estava ausente. Só a chave configurada é alterada. O adaptador nunca chama `MDC.clear()` (ADR-0001).
 - **RF-08:** Com `return-in-response` ligado (padrão), gravar o Correlation ID no header de resposta de mesmo nome **antes** de seguir pela cadeia de filtros. Se a aplicação gravar o mesmo header depois, prevalece o valor dela.
@@ -98,10 +98,10 @@ Na borda HTTP (seam 1), o `ListAppender` captura o contexto de cada evento no mo
 |---|---|---|---|---|
 | CA-01 | Dada a configuração padrão e uma requisição sem header de correlação, quando o endpoint lê o ID atual pela API pública do core e registra seus eventos, então o valor lido é um UUID v4 canônico minúsculo, cada evento traz esse ID na chave `correlationId` e a resposta traz o mesmo ID em `X-Correlation-Id` | 1 | 1, 2, 4, 5, 28 | RF-01, RF-02, RF-07, RF-08, RF-09 |
 | CA-02 | Dado um `X-Correlation-Id` válido (`abc-123.X_9`) e `trust-inbound=true`, quando a requisição é processada, então os logs e a resposta usam exatamente `abc-123.X_9` | 1 | 3 | RF-02, RF-06 |
-| CA-03 | Dados `trust-inbound=true` e um valor inválido (formato, inclusive ` AbC-9 `, tamanho de 129 caracteres ou controle, incluindo tabulação e CR/LF), quando `CorrelationIdResolver` recebe o valor no seam 2, então retorna um UUID novo e o motivo da rejeição. Quando o MockMvc entrega o valor ao starter no seam 1, então a resposta e os eventos usam o mesmo UUID novo. Para cada rejeição, o starter emite exatamente um diagnóstico, em DEBUG, com o motivo e o novo `correlationId`. O valor rejeitado fica ausente dos eventos do starter | 1 e 2 | 8, 9, 10, 11, 13, 14 | RF-02, RF-05, RF-06, RNF-06 |
+| CA-03 | Dados `trust-inbound=true` e um valor inválido (formato, inclusive ` AbC-9 ` no seam 2 e um espaço interno no seam 1, tamanho de 129 caracteres ou controle, incluindo tabulação e CR/LF), quando `CorrelationIdResolver` recebe o valor no seam 2, então retorna um UUID novo e o motivo da rejeição. Quando o MockMvc entrega o valor ao starter no seam 1, então a resposta e os eventos usam o mesmo UUID novo. Para cada rejeição, o starter emite exatamente um diagnóstico, em DEBUG, com o motivo e o novo `correlationId`. O valor rejeitado fica ausente dos eventos do starter | 1 e 2 | 8, 9, 10, 11, 13, 14 | RF-02, RF-05, RF-06, RNF-06 |
 | CA-04 | Dados confiança ligada e um valor válido de 128 caracteres, quando `CorrelationIdResolver` recebe esse único valor, então retorna o resultado de aceitação e o ID exatamente como recebido | 2 | 3, 10 | RF-02, RF-06 |
 | CA-05 | Dados `trust-inbound=true` e um único valor vazio ou só com espaços ASCII, quando a requisição é processada, então um UUID é gerado e nenhuma linha DEBUG de rejeição é emitida | 1 | 15 | RF-03 |
-| CA-06 | Dados `trust-inbound=true` e dois valores no header, quando chegam valores distintos, iguais ou ambos vazios, então a resposta traz um UUID novo e há um único DEBUG por requisição com o motivo de repetição e o novo ID, sem incluir os valores recebidos | 1 | 16 | RF-04, RF-05, RNF-06 |
+| CA-06 | Dados `trust-inbound=true` e dois valores no header, quando chegam valores distintos, iguais ou ambos vazios, em linhas separadas ou numa única linha separada por vírgula, então a resposta traz um UUID novo e há um único DEBUG por requisição com o motivo de repetição e o novo ID, sem incluir os valores recebidos | 1 | 16 | RF-04, RF-05, RNF-06 |
 | CA-07 | Dada a propriedade `trust-inbound` omitida ou explicitamente `false`, quando chega um header válido, inválido ou repetido, então a resposta traz um UUID novo, os eventos usam esse ID e o starter não emite diagnóstico | 1 | 12 | RF-02, RF-05 |
 | CA-08 | Dado um contexto externo aberto pela API do core e um controller que registra o ID da requisição e lança exceção, quando o MockMvc executa a chamada, então o caso tratado por `@ControllerAdvice` devolve o 4xx com o ID registrado no header de correlação, e o caso sem tratamento propaga a exceção. Tanto após o retorno quanto após capturar a exceção, a leitura pela API do core na mesma thread devolve o contexto externo original | 1 | 6, 26, 28 | RF-01, RF-08, RF-09, RF-10 |
 | CA-09 | Dada a cadeia real do Spring Security, quando ela rejeita uma chamada sem autenticação ou com permissão insuficiente, então o cliente recebe respectivamente 401 ou 403, com o header de correlação em ambos os casos | 1 | 7 | RF-08 |

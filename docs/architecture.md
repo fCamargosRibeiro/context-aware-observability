@@ -55,7 +55,7 @@ Pacote base: `io.github.fcamargosribeiro.observability`. **Cada linha é um paco
 | Componente (pacote) | Módulo | Responsabilidade | Interface pública (`api`) | Feature |
 |---|---|---|---|---|
 | `context` | core | Contexto de execução, `ContextScope` com restauração do anterior, armazenamento pronto para `ThreadLocalAccessor` | `ExecutionContext`, `ContextScope` | 1 |
-| `correlation` | core | Resolver, validar ou gerar o Correlation ID (política do ADR-0005) | `CorrelationIdResolver` | 1 |
+| `correlation` | core | Resolver, validar ou gerar o Correlation ID (política do ADR-0005) | `CorrelationIdResolver`, `CorrelationIdResolution` | 1 |
 | `mdc` | starter | Projetar as chaves próprias do contexto no SLF4J MDC, sem `clear()` | — (interno) | 1 |
 | `integration.webmvc` | starter | Filtro de entrada (abre o escopo, resolve o ID, devolve o header) e `RequestBodyAdvice` | — (interno) | 1 e 3 |
 | `autoconfigure` | starter | Propriedades e beans | Propriedades de configuração | 1 |

@@ -1,5 +1,7 @@
 package io.github.fcamargosribeiro.observability.componenttest;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -7,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -131,6 +134,153 @@ class CorrelationIdComponentTest {
             assertThat(readByEndpoint).matches(UUID_V4);
             assertThat(logs.mdcValues("correlationId")).containsExactly(readByEndpoint);
         }
+    }
+
+    @Nested
+    @TestPropertySource(properties = "context-aware.correlation.trust-inbound=true")
+    class GivenTrustInboundEnabled {
+
+        @Autowired
+        private MockMvc mvc;
+
+        // CA-02
+        @Test
+        void whenValidCorrelationIdArrives_thenLogsAndResponseKeepItExactly() throws Exception {
+            // given
+            var request = get("/probe").header("X-Correlation-Id", "abc-123.X_9");
+
+            // when
+            MvcResult result = mvc.perform(request).andReturn();
+
+            // then
+            assertThat(result.getResponse().getHeaders("X-Correlation-Id")).containsExactly("abc-123.X_9");
+            assertThat(result.getResponse().getContentAsString()).isEqualTo("abc-123.X_9");
+            assertThat(logs.mdcValues("correlationId")).containsExactly("abc-123.X_9");
+        }
+
+        // CA-03 (seam 1)
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("io.github.fcamargosribeiro.observability.componenttest.CorrelationIdComponentTest#invalidHeaderValues")
+        void whenInvalidCorrelationIdArrives_thenNewIdIsUsedAndSingleDebugDiagnosticOmitsReceivedValue(
+                String description, String received, String expectedReason) throws Exception {
+            // given
+            var request = get("/probe").header("X-Correlation-Id", received);
+
+            // when
+            MvcResult result;
+            List<ILoggingEvent> starterEvents;
+            try (CapturedLogs captured = CapturedLogs.atDebug(STARTER_LOGGERS)) {
+                result = mvc.perform(request).andReturn();
+                starterEvents = captured.eventsOutside(TEST_LOGGERS);
+            }
+
+            // then
+            String newId = result.getResponse().getHeader("X-Correlation-Id");
+            assertThat(newId).matches(UUID_V4);
+            assertThat(logs.mdcValues("correlationId")).containsExactly(newId);
+            assertThat(starterEvents).singleElement().satisfies(diagnostic -> {
+                assertThat(diagnostic.getLevel()).isEqualTo(Level.DEBUG);
+                assertThat(diagnostic.getFormattedMessage()).contains(expectedReason).doesNotContain(FORGED_MARKER);
+                assertThat(diagnostic.getMDCPropertyMap()).containsEntry("correlationId", newId);
+                assertThat(diagnostic.getMDCPropertyMap().values()).noneMatch(value -> value.contains(FORGED_MARKER));
+            });
+        }
+
+        // CA-05
+        @ParameterizedTest(name = "valor \"{0}\"")
+        @ValueSource(strings = {"", "   "})
+        void whenSingleEmptyOrBlankValueArrives_thenGeneratesIdWithoutDiagnostic(String received) throws Exception {
+            // given
+            var request = get("/probe").header("X-Correlation-Id", received);
+
+            // when
+            MvcResult result;
+            List<ILoggingEvent> starterEvents;
+            try (CapturedLogs captured = CapturedLogs.atDebug(STARTER_LOGGERS)) {
+                result = mvc.perform(request).andReturn();
+                starterEvents = captured.eventsOutside(TEST_LOGGERS);
+            }
+
+            // then
+            String generated = result.getResponse().getHeader("X-Correlation-Id");
+            assertThat(generated).matches(UUID_V4);
+            assertThat(logs.mdcValues("correlationId")).containsExactly(generated);
+            assertThat(starterEvents).isEmpty();
+        }
+
+        // CA-06
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("io.github.fcamargosribeiro.observability.componenttest.CorrelationIdComponentTest#repeatedHeaderValues")
+        void whenCorrelationHeaderArrivesTwice_thenNewIdAndSingleRepeatedDiagnosticWithoutReceivedValues(
+                String description, String first, String second) throws Exception {
+            // given
+            var request = get("/probe").header("X-Correlation-Id", first).header("X-Correlation-Id", second);
+
+            // when
+            MvcResult result;
+            List<ILoggingEvent> starterEvents;
+            try (CapturedLogs captured = CapturedLogs.atDebug(STARTER_LOGGERS)) {
+                result = mvc.perform(request).andReturn();
+                starterEvents = captured.eventsOutside(TEST_LOGGERS);
+            }
+
+            // then
+            String newId = result.getResponse().getHeader("X-Correlation-Id");
+            assertThat(newId).matches(UUID_V4);
+            assertThat(logs.mdcValues("correlationId")).containsExactly(newId);
+            assertThat(starterEvents).singleElement().satisfies(diagnostic -> {
+                assertThat(diagnostic.getLevel()).isEqualTo(Level.DEBUG);
+                assertThat(diagnostic.getFormattedMessage()).contains("REPEATED").doesNotContain(FORGED_MARKER);
+                assertThat(diagnostic.getMDCPropertyMap()).containsEntry("correlationId", newId);
+            });
+        }
+
+        // CA-06: um intermediário pode juntar linhas repetidas numa só, separada por vírgula (RFC 9110 §5.3)
+        @Test
+        void whenCorrelationHeaderArrivesAsSingleCommaSeparatedLine_thenNewIdAndSingleRepeatedDiagnosticWithoutReceivedValues()
+                throws Exception {
+            // given
+            var request = get("/probe").header("X-Correlation-Id", FORGED_MARKER + "-a, " + FORGED_MARKER + "-b");
+
+            // when
+            MvcResult result;
+            List<ILoggingEvent> starterEvents;
+            try (CapturedLogs captured = CapturedLogs.atDebug(STARTER_LOGGERS)) {
+                result = mvc.perform(request).andReturn();
+                starterEvents = captured.eventsOutside(TEST_LOGGERS);
+            }
+
+            // then
+            String newId = result.getResponse().getHeader("X-Correlation-Id");
+            assertThat(newId).matches(UUID_V4);
+            assertThat(logs.mdcValues("correlationId")).containsExactly(newId);
+            assertThat(starterEvents).singleElement().satisfies(diagnostic -> {
+                assertThat(diagnostic.getLevel()).isEqualTo(Level.DEBUG);
+                assertThat(diagnostic.getFormattedMessage()).contains("REPEATED").doesNotContain(FORGED_MARKER);
+                assertThat(diagnostic.getMDCPropertyMap()).containsEntry("correlationId", newId);
+            });
+        }
+    }
+
+    static Stream<Arguments> repeatedHeaderValues() {
+        return Stream.of(
+                Arguments.of("valores distintos", FORGED_MARKER + "-a", FORGED_MARKER + "-b"),
+                Arguments.of("valores iguais", FORGED_MARKER, FORGED_MARKER),
+                Arguments.of("ambos vazios", "", ""));
+    }
+
+    private static final String STARTER_LOGGERS = "io.github.fcamargosribeiro.observability";
+    private static final String TEST_LOGGERS = CorrelationIdComponentTest.class.getPackageName() + ".";
+    private static final String FORGED_MARKER = "FORJADO";
+
+    static Stream<Arguments> invalidHeaderValues() {
+        return Stream.of(
+                // Espaços nas pontas não entram aqui: o contêiner HTTP os remove antes do filtro (RF-06).
+                Arguments.of("espaço interno", FORGED_MARKER + " 9", "INVALID_FORMAT"),
+                Arguments.of("129 caracteres", FORGED_MARKER + "a".repeat(122), "TOO_LONG"),
+                Arguments.of("caractere de controle", FORGED_MARKER + "\u0001", "CONTROL_CHARACTER"),
+                Arguments.of("tabulação", FORGED_MARKER + "\tx", "CONTROL_CHARACTER"),
+                Arguments.of("CR/LF", FORGED_MARKER + "\r\nX-Injected: 1", "CONTROL_CHARACTER"));
     }
 
     static Stream<Arguments> receivedHeaders() {
