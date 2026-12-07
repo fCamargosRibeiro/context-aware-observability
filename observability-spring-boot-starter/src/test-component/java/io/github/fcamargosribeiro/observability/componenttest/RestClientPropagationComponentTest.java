@@ -50,6 +50,10 @@ class RestClientPropagationComponentTest {
     /** Loggers da aplicação de teste, que ficam sob o pacote da biblioteca mas não são do starter. */
     private static final String TEST_APPLICATION_PACKAGE = LIBRARY_PACKAGE + ".componenttest";
 
+    /** {@code traceparent} W3C de entrada, com um trace conhecido e amostrado. */
+    private static final String KNOWN_TRACE_ID = "0af7651916cd43dd8448eb211c80319c";
+    private static final String KNOWN_TRACEPARENT = "00-" + KNOWN_TRACE_ID + "-b7ad6b7169203331-01";
+
     @Autowired
     private MockMvc mvc;
 
@@ -92,6 +96,26 @@ class RestClientPropagationComponentTest {
         assertThat(loggedId).isNotEqualTo("forjado");
     }
 
+    // CA-09: o reenvio da chave dentro do baggage W3C é a limitação aceita do ADR-0009 e não é verificado
+    @Test
+    void givenForgedIdInTheHeaderAndInW3cBaggage_whenEndpointCalls_thenTheCorrelationHeaderCarriesExactlyTheLoggedId()
+            throws Exception {
+        // given: confiança desligada (padrão) e o ID forjado também no baggage W3C de entrada
+        String callId = UUID.randomUUID().toString();
+
+        // when
+        MvcResult result = mvc.perform(get("/probe/outbound").param("call", callId)
+                .header("X-Correlation-Id", "forjado")
+                .header("baggage", "X-Correlation-Id=forjado")).andReturn();
+
+        // then
+        assertThat(result.getResponse().getStatus()).isEqualTo(200);
+        String loggedId = assertThat(endpointLogs.mdcValues("correlationId")).singleElement().isNotNull().actual();
+        ReceivedCall call = assertThat(receiver.callsWith(callId)).singleElement().actual();
+        assertThat(call.values("X-Correlation-Id")).containsExactly(loggedId);
+        assertThat(loggedId).isNotEqualTo("forjado");
+    }
+
     // CA-04
     @Test
     void givenCodeOutsideAnyRequestOrScope_whenItCallsThroughAutoConfiguredBuilder_thenNoCorrelationHeaderUntilItOpensAScope()
@@ -126,10 +150,6 @@ class RestClientPropagationComponentTest {
     @Import(CallAfterCorrelationFilterConfiguration.class)
     class GivenOutboundCallAfterTheCorrelationFilterInsideTheHttpSpan {
 
-        /** {@code traceparent} W3C de entrada, com um trace conhecido e amostrado. */
-        private static final String INBOUND_TRACE_ID = "0af7651916cd43dd8448eb211c80319c";
-        private static final String INBOUND_TRACEPARENT = "00-" + INBOUND_TRACE_ID + "-b7ad6b7169203331-01";
-
         @Test
         void whenTheCallIsMadeAfterTheRequestScopeClosed_thenItCarriesNoCorrelationHeaderButKeepsTheTrace()
                 throws Exception {
@@ -138,14 +158,161 @@ class RestClientPropagationComponentTest {
 
             // when
             MvcResult result = mvc.perform(get("/probe").param("call", callId)
-                    .header("traceparent", INBOUND_TRACEPARENT)).andReturn();
+                    .header("traceparent", KNOWN_TRACEPARENT)).andReturn();
 
             // then
             assertThat(result.getResponse().getStatus()).isEqualTo(200);
             ReceivedCall call = assertThat(receiver.callsWith(callId)).singleElement().actual();
             assertThat(call.values("X-Correlation-Id")).isEmpty();
             assertThat(call.values("traceparent")).singleElement(as(InstanceOfAssertFactories.STRING))
-                    .startsWith("00-" + INBOUND_TRACE_ID + "-");
+                    .startsWith("00-" + KNOWN_TRACE_ID + "-");
+        }
+    }
+
+    // CA-06
+    @Nested
+    @TestPropertySource(properties = {
+            "context-aware.correlation.header=X-Fluxo",
+            "context-aware.correlation.trust-inbound=true"})
+    class GivenCustomCorrelationHeader {
+
+        @Test
+        void whenEndpointCallsThroughAutoConfiguredBuilder_thenReceiverGetsTheIdUnderTheConfiguredNameOnly()
+                throws Exception {
+            // given: header configurado X-Fluxo e a entrada custom-1 aceita pela política de confiança
+            String callId = UUID.randomUUID().toString();
+
+            // when
+            MvcResult result = mvc.perform(get("/probe/outbound").param("call", callId)
+                    .header("X-Fluxo", "custom-1")).andReturn();
+
+            // then
+            assertThat(result.getResponse().getStatus()).isEqualTo(200);
+            ReceivedCall call = assertThat(receiver.callsWith(callId)).singleElement().actual();
+            assertThat(call.values("X-Fluxo")).containsExactly("custom-1");
+            assertThat(call.values("X-Correlation-Id")).isEmpty();
+        }
+    }
+
+    // CA-07
+    @Nested
+    @TestPropertySource(properties = {
+            "management.tracing.baggage.remote-fields=X-Other",
+            "management.tracing.sampling.probability=1.0"})
+    class GivenIndependentBaggageFieldConfiguredByTheApplication {
+
+        @Test
+        void whenEndpointCallsThroughAutoConfiguredBuilder_thenTraceAndIndependentFieldArriveIntact() throws Exception {
+            // given: entrada com trace conhecido e o campo independente X-Other
+            String callId = UUID.randomUUID().toString();
+
+            // when
+            MvcResult result = mvc.perform(get("/probe/outbound").param("call", callId)
+                    .header("traceparent", KNOWN_TRACEPARENT)
+                    .header("X-Other", "other-1")).andReturn();
+
+            // then
+            assertThat(result.getResponse().getStatus()).isEqualTo(200);
+            String loggedId = assertThat(endpointLogs.mdcValues("correlationId")).singleElement().isNotNull().actual();
+            ReceivedCall call = assertThat(receiver.callsWith(callId)).singleElement().actual();
+            assertThat(call.values("traceparent")).singleElement(as(InstanceOfAssertFactories.STRING))
+                    .startsWith("00-" + KNOWN_TRACE_ID + "-");
+            assertThat(call.values("X-Other")).containsExactly("other-1");
+            assertThat(call.values("X-Correlation-Id")).containsExactly(loggedId);
+            assertThat(w3cBaggageKeys(call)).as("RF-05: o starter não grava o ID no baggage")
+                    .noneMatch("X-Correlation-Id"::equalsIgnoreCase);
+        }
+    }
+
+    /** Chaves das entradas do header W3C {@code baggage} recebido ({@code chave=valor;propriedades}, separadas por vírgula). */
+    private static List<String> w3cBaggageKeys(ReceivedCall call) {
+        return call.values("baggage").stream()
+                .flatMap(header -> Stream.of(header.split(",")))
+                .map(entry -> entry.split("[=;]", 2)[0].strip())
+                .filter(key -> !key.isEmpty())
+                .toList();
+    }
+
+    // CA-08: o spike 02 mostrou que management.tracing.enabled=false ainda produzia traceparent
+    @Nested
+    @TestPropertySource(properties = "spring.autoconfigure.exclude="
+            + "org.springframework.boot.micrometer.tracing.opentelemetry.autoconfigure.OpenTelemetryTracingAutoConfiguration")
+    class GivenTracingDisabled {
+
+        // CA-08, cenário do CA-01
+        @Test
+        void whenForgedInboundIdArrivesAndEndpointCalls_thenReceiverGetsExactlyTheLoggedIdAndNoTraceparent()
+                throws Exception {
+            // given: confiança desligada (padrão) e um ID recebido que a política descarta
+            String callId = UUID.randomUUID().toString();
+
+            // when
+            MvcResult result = mvc.perform(get("/probe/outbound").param("call", callId)
+                    .header("X-Correlation-Id", "forjado")).andReturn();
+
+            // then
+            assertThat(result.getResponse().getStatus()).isEqualTo(200);
+            String loggedId = assertThat(endpointLogs.mdcValues("correlationId")).singleElement().isNotNull().actual();
+            assertThat(result.getResponse().getHeader("X-Correlation-Id")).isEqualTo(loggedId);
+            ReceivedCall call = assertThat(receiver.callsWith(callId)).singleElement().actual();
+            assertThat(call.values("X-Correlation-Id")).containsExactly(loggedId);
+            assertThat(loggedId).isNotEqualTo("forjado");
+            assertThat(call.values("traceparent")).isEmpty();
+        }
+
+        // CA-08, cenário do CA-04
+        @Test
+        void whenCodeOutsideAnyRequestCallsWithoutAndThenWithAScope_thenOnlyTheScopedCallCarriesTheIdAndNoneHasTraceparent()
+                throws Exception {
+            // given: código fora de requisição numa thread própria
+            RestClient client = restClientBuilder.build();
+            String callId = UUID.randomUUID().toString();
+            ExecutorService thread = Executors.newSingleThreadExecutor();
+            try (CapturedLogs starterLogs = CapturedLogs.atDebug(LIBRARY_PACKAGE)) {
+                // when
+                thread.submit(() -> {
+                    client.get().uri(receiver.uriFor(callId)).retrieve().toBodilessEntity();
+                    try (ContextScope scope = ExecutionContext.empty().withCorrelationId("job-1").open()) {
+                        client.get().uri(receiver.uriFor(callId)).retrieve().toBodilessEntity();
+                    }
+                }).get(30, TimeUnit.SECONDS);
+
+                // then
+                List<ReceivedCall> calls = receiver.callsWith(callId);
+                assertThat(calls).extracting(call -> call.values("X-Correlation-Id"))
+                        .containsExactly(List.of(), List.of("job-1"));
+                assertThat(calls).extracting(call -> call.values("traceparent")).containsOnly(List.of());
+                assertThat(starterLogs.eventsOutside(TEST_APPLICATION_PACKAGE)).isEmpty();
+            } finally {
+                thread.shutdownNow();
+            }
+        }
+
+        // CA-08, cenário do CA-02
+        @Nested
+        @TestPropertySource(properties = "context-aware.correlation.trust-inbound=true")
+        class GivenTrustInboundEnabled {
+
+            @Test
+            void whenOneCallDefinesTheHeaderAndTheNextDoesNot_thenFirstCarriesTheAppValueAndSecondTheScopeId()
+                    throws Exception {
+                // given: entrada "A" aceita pela política de confiança
+                String callId = UUID.randomUUID().toString();
+
+                // when
+                MvcResult result = mvc.perform(get("/probe/outbound/explicit-header").param("call", callId)
+                        .param("headerName", "X-Correlation-Id").param("value", "B")
+                        .header("X-Correlation-Id", "A")).andReturn();
+
+                // then
+                assertThat(result.getResponse().getStatus()).isEqualTo(200);
+                List<ReceivedCall> calls = receiver.callsWith(callId);
+                assertThat(calls).extracting(call -> call.values("X-Correlation-Id"))
+                        .containsExactly(List.of("B"), List.of("A"));
+                assertThat(calls).extracting(call -> call.values("traceparent")).containsOnly(List.of());
+                assertThat(endpointLogs.mdcValues("correlationId")).containsExactly("A", "A", "A");
+                assertThat(result.getResponse().getContentAsString()).isEqualTo("A");
+            }
         }
     }
 
