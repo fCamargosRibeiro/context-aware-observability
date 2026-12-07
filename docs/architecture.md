@@ -59,7 +59,7 @@ Pacote base: `io.github.fcamargosribeiro.observability`. **Cada linha é um paco
 | `mdc` | starter | Projetar as chaves próprias do contexto no SLF4J MDC, sem `clear()`, como `ContextActivationListener` exposto por auto-configuração | — (interno) | 1 |
 | `integration.webmvc` | starter | Filtro de entrada (abre o escopo, resolve o ID, devolve o header) e `RequestBodyAdvice` | — (interno) | 1 e 3 |
 | `autoconfigure` | starter | Propriedades e beans | Propriedades de configuração | 1 |
-| `propagation` | core | Decidir o que propagar (allowlist) | `PropagationPolicy` | 2 |
+| `propagation` | core | Decidir o que propagar (allowlist de identificadores de negócio e de destinos) | `PropagationPolicy` | 3 (adiado da 2 pela SPEC-002: a feature 2 propaga só o Correlation ID, a todos os destinos) |
 | `integration.restclient` | starter | Interceptor único do Correlation ID no `RestClient` do builder auto-configurado, com ou sem tracing | — (interno) | 2 |
 | `extraction` | core | `@ContextField` e mapeamento de headers | `ContextField` | 3 |
 | `security` | core | `FieldPolicy` (`ALLOW`, `MASK`, `HMAC`, `DROP`), limites de tamanho e caracteres | `FieldPolicy` | 3 |

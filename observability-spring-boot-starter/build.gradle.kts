@@ -24,6 +24,8 @@ dependencies {
     compileOnly(platform("org.springframework.boot:spring-boot-dependencies:$springBootVersion"))
     compileOnly("org.springframework:spring-webmvc")
     compileOnly("jakarta.servlet:jakarta.servlet-api")
+    // RestClientCustomizer: o cliente HTTP vem da aplicação; sem ele, a propagação não é registrada (SPEC-002, RF-01).
+    compileOnly("org.springframework.boot:spring-boot-restclient")
 
     // Suíte unitária, sem contexto Spring: arquitetura (CA-21) e metadata empacotada no JAR (CA-23).
     testImplementation(platform("org.springframework.boot:spring-boot-dependencies:$springBootVersion"))
@@ -56,6 +58,8 @@ testing {
                 // CA-16: Micrometer Tracing com o bridge OTel e a observação HTTP do Boot (spec, Further Notes).
                 implementation("io.micrometer:micrometer-tracing-bridge-otel")
                 implementation("org.springframework.boot:spring-boot-micrometer-tracing-opentelemetry")
+                // SPEC-002: o RestClient.Builder auto-configurado, que o starter customiza para a propagação de saída.
+                implementation("org.springframework.boot:spring-boot-starter-restclient")
                 implementation("org.assertj:assertj-core")
             }
         }

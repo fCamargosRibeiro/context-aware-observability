@@ -31,8 +31,9 @@ public class MdcAutoConfiguration {
 
     /**
      * {@code context-aware.enabled} convertido como o binder ({@code true/on/yes/1}, {@code false/off/no/0}), ao
-     * contrário de {@code @ConditionalOnBooleanProperty}, que só aceita {@code true}. Repetida na auto-configuração
-     * web porque as fronteiras de componente não permitem compartilhar uma classe interna.
+     * contrário de {@code @ConditionalOnBooleanProperty}, que só aceita {@code true}. Repetida nas auto-configurações
+     * de {@code integration.webmvc} e {@code integration.restclient} porque as fronteiras de componente não
+     * permitem compartilhar uma classe interna. Uma mudança nesta regra vale para as três cópias.
      */
     static final class StarterEnabled implements Condition {
         @Override
