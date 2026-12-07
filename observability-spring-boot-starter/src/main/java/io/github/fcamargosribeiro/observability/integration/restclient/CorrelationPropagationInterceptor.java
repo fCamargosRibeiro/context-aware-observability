@@ -23,7 +23,10 @@ final class CorrelationPropagationInterceptor implements ClientHttpRequestInterc
     @Override
     public ClientHttpResponse intercept(HttpRequest request, byte[] body, ClientHttpRequestExecution execution)
             throws IOException {
-        ExecutionContext.current().correlationId().ifPresent(id -> request.getHeaders().set(header, id));
+        // Header definido pela aplicação prevalece, inclusive vazio; HttpHeaders não distingue caixa.
+        if (!request.getHeaders().containsHeader(header)) {
+            ExecutionContext.current().correlationId().ifPresent(id -> request.getHeaders().set(header, id));
+        }
         return execution.execute(request, body);
     }
 }
