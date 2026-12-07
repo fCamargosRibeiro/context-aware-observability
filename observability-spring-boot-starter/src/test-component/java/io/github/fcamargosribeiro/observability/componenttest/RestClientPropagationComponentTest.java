@@ -2,6 +2,9 @@ package io.github.fcamargosribeiro.observability.componenttest;
 
 import io.github.fcamargosribeiro.observability.componenttest.OutboundReceiverConfiguration.ReceivedCall;
 import io.github.fcamargosribeiro.observability.componenttest.OutboundReceiverConfiguration.RecordingReceiver;
+import io.github.fcamargosribeiro.observability.context.api.ContextScope;
+import io.github.fcamargosribeiro.observability.context.api.ExecutionContext;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -17,6 +20,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.web.client.RestClient;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,6 +32,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
+import static org.assertj.core.api.Assertions.as;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
@@ -40,11 +45,19 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 @Import(OutboundReceiverConfiguration.class)
 class RestClientPropagationComponentTest {
 
+    private static final String LIBRARY_PACKAGE = "io.github.fcamargosribeiro.observability";
+
+    /** Loggers da aplicação de teste, que ficam sob o pacote da biblioteca mas não são do starter. */
+    private static final String TEST_APPLICATION_PACKAGE = LIBRARY_PACKAGE + ".componenttest";
+
     @Autowired
     private MockMvc mvc;
 
     @Autowired
     private RecordingReceiver receiver;
+
+    @Autowired
+    private RestClient.Builder restClientBuilder;
 
     private CapturedLogs endpointLogs;
 
@@ -77,6 +90,63 @@ class RestClientPropagationComponentTest {
         ReceivedCall call = assertThat(receiver.callsWith(callId)).singleElement().actual();
         assertThat(call.values("X-Correlation-Id")).containsExactly(loggedId);
         assertThat(loggedId).isNotEqualTo("forjado");
+    }
+
+    // CA-04
+    @Test
+    void givenCodeOutsideAnyRequestOrScope_whenItCallsThroughAutoConfiguredBuilder_thenNoCorrelationHeaderUntilItOpensAScope()
+            throws Exception {
+        // given: código fora de requisição numa thread própria, com tracing ativo e sem span prévio
+        RestClient client = restClientBuilder.build();
+        String callId = UUID.randomUUID().toString();
+        ExecutorService thread = Executors.newSingleThreadExecutor();
+        try (CapturedLogs starterLogs = CapturedLogs.atDebug(LIBRARY_PACKAGE)) {
+            // when
+            thread.submit(() -> {
+                client.get().uri(receiver.uriFor(callId)).retrieve().toBodilessEntity();
+                try (ContextScope scope = ExecutionContext.empty().withCorrelationId("job-1").open()) {
+                    client.get().uri(receiver.uriFor(callId)).retrieve().toBodilessEntity();
+                }
+            }).get(30, TimeUnit.SECONDS);
+
+            // then
+            List<ReceivedCall> calls = receiver.callsWith(callId);
+            assertThat(calls).hasSize(2);
+            assertThat(calls.getFirst().values("X-Correlation-Id")).isEmpty();
+            assertThat(calls.getFirst().values("traceparent")).as("tracing ativo na chamada").hasSize(1);
+            assertThat(calls.getLast().values("X-Correlation-Id")).containsExactly("job-1");
+            assertThat(starterLogs.eventsOutside(TEST_APPLICATION_PACKAGE)).isEmpty();
+        } finally {
+            thread.shutdownNow();
+        }
+    }
+
+    // CA-05
+    @Nested
+    @Import(CallAfterCorrelationFilterConfiguration.class)
+    class GivenOutboundCallAfterTheCorrelationFilterInsideTheHttpSpan {
+
+        /** {@code traceparent} W3C de entrada, com um trace conhecido e amostrado. */
+        private static final String INBOUND_TRACE_ID = "0af7651916cd43dd8448eb211c80319c";
+        private static final String INBOUND_TRACEPARENT = "00-" + INBOUND_TRACE_ID + "-b7ad6b7169203331-01";
+
+        @Test
+        void whenTheCallIsMadeAfterTheRequestScopeClosed_thenItCarriesNoCorrelationHeaderButKeepsTheTrace()
+                throws Exception {
+            // given: o escopo da requisição fecha antes da chamada, e o span HTTP de entrada continua ativo
+            String callId = UUID.randomUUID().toString();
+
+            // when
+            MvcResult result = mvc.perform(get("/probe").param("call", callId)
+                    .header("traceparent", INBOUND_TRACEPARENT)).andReturn();
+
+            // then
+            assertThat(result.getResponse().getStatus()).isEqualTo(200);
+            ReceivedCall call = assertThat(receiver.callsWith(callId)).singleElement().actual();
+            assertThat(call.values("X-Correlation-Id")).isEmpty();
+            assertThat(call.values("traceparent")).singleElement(as(InstanceOfAssertFactories.STRING))
+                    .startsWith("00-" + INBOUND_TRACE_ID + "-");
+        }
     }
 
     /** CA-17: {@code set} substitui o ID do escopo; {@code add} acrescenta, e o destinatário recebe os dois. */
