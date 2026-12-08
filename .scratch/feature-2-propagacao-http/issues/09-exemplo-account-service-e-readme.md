@@ -15,7 +15,7 @@ Teste de componente no `payment-service` sobe as duas aplicações em portas ef�
 
 **Blocked by:** 03, 04, 05, 06, 07 e 08. O README documenta o comportamento de todos.
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] CA-16: com o formato de log dos exemplos, na chamada documentada no README, a linha do endpoint do `payment-service` e a do `account-service` mostram o mesmo `correlationId`, igual ao header da resposta, e o mesmo `traceId`
 - [x] README com todos os itens da lista acima

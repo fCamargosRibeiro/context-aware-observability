@@ -10,7 +10,7 @@ Testes de inicialização com `WebApplicationContextRunner` e `ApplicationContex
 
 **Blocked by:** 03 (Tracer bullet)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] CA-11: com o nome efetivo do header (inclusive o padrão omitido) em `remote-fields` ou em `correlation.fields`, com a mesma grafia ou só com caixa diferente, a inicialização falha e a mensagem nomeia `context-aware.correlation.header` e a propriedade em conflito; com um campo alheio nessas listas, o contexto inicia
 - [x] CA-13: sem o Micrometer Tracing, o contexto servlet sem colisão inicia com o customizador registrado, e com o header em `remote-fields` falha com a mesma mensagem do CA-11; sem o `spring-boot-restclient`, ou numa aplicação que não é web servlet, nenhum bean da propagação é registrado e a colisão não impede a inicialização

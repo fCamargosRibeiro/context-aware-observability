@@ -16,7 +16,7 @@ Origem: achado da revisão do ticket 09, confirmado por experimento (ver os come
 
 **Blocked by:** nenhum. O ticket 09 pode ser commitado antes. Este ticket deve entrar antes do encerramento da feature 2.
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] CA-19: com o starter habilitado, `mdc-key` efetiva (padrão omitido ou configurada) em `correlation.fields`, com a mesma grafia, com caixa diferente ou com espaços em volta num valor indexado, faz a inicialização falhar, com a mensagem nomeando as duas propriedades. O mesmo vale com `propagation.enabled=false`, sem o Micrometer, sem o `spring-boot-restclient` e com inicialização preguiçosa. Com `mdc-key` só em `remote-fields`, ou com um campo alheio, o contexto inicia. Com `enabled=false` ou fora de servlet, a colisão não impede a inicialização
 - [x] README e `docs/architecture.md` §5 distinguem as duas verificações

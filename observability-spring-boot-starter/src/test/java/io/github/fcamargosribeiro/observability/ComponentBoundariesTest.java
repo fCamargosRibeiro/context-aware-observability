@@ -16,7 +16,8 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
 /**
- * CA-21: fronteiras entre componentes (CODING_STANDARDS §2), verificadas sobre o core e o starter juntos.
+ * CA-21 da SPEC-001 e CA-15 da SPEC-002: fronteiras entre componentes (CODING_STANDARDS §2), verificadas sobre o
+ * core e o starter juntos.
  * Um componente é o pacote logo abaixo do pacote base; em {@code integration}, o subpacote seguinte.
  */
 @AnalyzeClasses(packages = ComponentBoundariesTest.BASE, importOptions = ImportOption.DoNotIncludeTests.class)

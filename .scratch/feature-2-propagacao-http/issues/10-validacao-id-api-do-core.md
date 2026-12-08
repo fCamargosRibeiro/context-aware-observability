@@ -12,7 +12,7 @@ Origem: pendência registrada na revisão do ticket 06.
 
 **Blocked by:** nenhum. Não bloqueia os tickets 07 a 09.
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] CA-18 (core): IDs válidos (`job-1`, um UUID, 128 caracteres permitidos) montam o contexto. `null`, `""`, `" "`, CR/LF ou tabulação, 129 caracteres e caractere fora do formato (`pedido 123`) falham com a exceção do RF-10. A mensagem nomeia o motivo e não contém o valor, e o contexto ativo na thread continua o anterior
 - [x] CA-18 (seam 1): tentar abrir um escopo com CR/LF antes de uma chamada lança a exceção, e nenhuma chamada chega ao destinatário

@@ -6,7 +6,7 @@
 
 **Blocked by:** 07 (Colisão e condições de classpath). O CA-12 verifica que as colisões do CA-11 não impedem a inicialização.
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] CA-12: com `propagation.enabled=false`, o contexto inicia mesmo com cada colisão do CA-11 e não registra o customizador do starter; no seam 1, com um escopo ativo, a chamada sai sem o header de correlação, e a entrada e os logs seguem como na feature 1. Com `context-aware.enabled=false`, nenhum bean da propagação é registrado
 - [x] CA-14: `META-INF/spring-configuration-metadata.json` do JAR do starter traz as seis propriedades (as cinco da SPEC-001 mais `context-aware.propagation.enabled`) com nome, tipo, descrição e valor padrão; `ConfigurationMetadataTest` passa a esperar seis

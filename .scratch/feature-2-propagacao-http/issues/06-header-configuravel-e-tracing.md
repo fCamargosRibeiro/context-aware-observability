@@ -8,7 +8,7 @@ Na suíte de componente, a variante sem tracing do CA-08 exclui a auto-configura
 
 **Blocked by:** 03 (Tracer bullet), 04 (Header explícito) e 05 (Chamadas sem contexto). O CA-08 repete os cenários dos CAs 01, 02 e 04.
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] CA-06: com `header=X-Fluxo`, `trust-inbound=true` e a entrada `X-Fluxo: custom-1`, o destinatário recebe exatamente `X-Fluxo: custom-1` e nenhum `X-Correlation-Id`
 - [x] CA-07: com tracing ativo, `traceparent` conhecido na entrada e um campo de baggage independente em `remote-fields`, o destinatário recebe o mesmo trace, o campo independente intacto e exatamente um header de correlação

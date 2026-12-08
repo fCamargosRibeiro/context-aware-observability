@@ -12,7 +12,7 @@ Na suíte de componente:
 
 **Blocked by:** 03 (Tracer bullet)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] CA-04: fora de requisição e de escopo, com tracing ativo e sem span prévio, o destinatário não recebe o header de correlação e o starter não emite evento; dentro de um escopo `job-1` aberto pela API do core, recebe exatamente `job-1`
 - [x] CA-05: com o span HTTP de entrada ainda ativo depois do fechamento do escopo da requisição, a chamada chega sem o header de correlação e com `traceparent` do mesmo trace da entrada

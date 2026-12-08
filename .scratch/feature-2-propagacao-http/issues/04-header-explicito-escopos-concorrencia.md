@@ -12,7 +12,7 @@ Na suíte de componente, o endpoint de teste ganha as variações de chamada que
 
 **Blocked by:** 03 (Tracer bullet)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] CA-02: com `trust-inbound=true` e a entrada `A`, a chamada com header `B` chega com exatamente `B` e a seguinte, sem header, com exatamente `A`; os eventos antes, entre e depois trazem `correlationId=A` e o `api` do core devolve `A`. Com header `""` na primeira, o destinatário não recebe o ID do contexto no header de correlação
 - [x] CA-03: chamadas antes, dentro e depois de um escopo aninhado `B` chegam como `A → B → A`, também quando o código em `B` lança exceção capturada fora dele

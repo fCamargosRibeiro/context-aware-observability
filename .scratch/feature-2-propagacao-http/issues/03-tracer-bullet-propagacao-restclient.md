@@ -13,7 +13,7 @@ Esta fatia cria o caminho de ponta a ponta:
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] CA-01: com `trust-inbound=false` e a entrada `X-Correlation-Id: forjado`, o destinatário recebe exatamente um `X-Correlation-Id`, igual ao `correlationId` dos eventos do endpoint e ao header da resposta; `forjado` não aparece no header de correlação recebido
 - [x] CA-15: a suíte de arquitetura continua verde: core sem Spring, SLF4J ou transporte, sem ciclos, e `integration.restclient` só usa outros componentes pelo `api`
