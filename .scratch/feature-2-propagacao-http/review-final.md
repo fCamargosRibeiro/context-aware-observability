@@ -127,3 +127,25 @@ Esta revisão já estava no disco, sem commit, quando o mantenedor pediu a revis
    - **Decisão do mantenedor:** investigar e corrigir num ticket próprio.
    - **Corrigido no [ticket 12](issues/12-metadata-sem-descricoes-na-compilacao-incremental.md).** A causa é o processador `aggregating`, que recebe as classes inalteradas sem Javadoc. A correção desliga a compilação incremental só no starter.
 8. **(informativo) Linha `Approved:` e alterações da spec.** A SPEC-002 foi alterada duas vezes depois de `Approved: 2026-12-06`, as duas com autorização do mantenedor e registradas em "Status da spec" (RF-10 e RF-11). A linha `Approved:` e o encerramento (`Status: done`) ficam com o mantenedor.
+
+## Conferência final (2026-12-07, `main` em `50a4d82`)
+
+- **Ticket 12:**
+  - Antes da edição, a metadata compilada tinha 6 descrições.
+  - Acrescentei um comentário a `CorrelationPropagationInterceptor` e rodei `.\gradlew.bat :observability-spring-boot-starter:test`: `BUILD SUCCESSFUL`, e a metadata continuou com 6 descrições. A classe foi restaurada.
+  - O ticket passou para `Status: done`.
+- **`check` na forma do `AGENTS.md`:**
+  - `.\gradlew.bat check` → `BUILD SUCCESSFUL`.
+  - `.\gradlew.bat check --rerun-tasks` → `BUILD SUCCESSFUL in 16s`, 217 testes, 0 falhas, 0 erros, 0 ignorados.
+- **Execução real dos exemplos**, refeita com `gradlew :samples:<serviço>:run`:
+  - sem header: 200, e as linhas "Pix payment queried" e "Account queried" com o mesmo `correlationId`, igual ao header da resposta, e o mesmo `traceId`;
+  - borda com `pedido-123`: um UUID novo, o mesmo nos dois serviços;
+  - `account-service` com `pedido-123`: o ID é preservado;
+  - `account-service` com `pedido 123`: o ID é trocado por um UUID.
+- **Falhas de inicialização do README**, reproduzidas com a mesma mensagem documentada:
+  - header de correlação em `remote-fields`;
+  - `mdc-key` em `correlation.fields`, com a propagação desligada.
+
+  Os processos foram encerrados, e as portas 8080 e 8081 ficaram livres.
+
+Nada novo a corrigir. A SPEC-002 está pronta para o encerramento pelo mantenedor.

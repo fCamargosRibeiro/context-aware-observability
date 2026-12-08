@@ -8,7 +8,7 @@ Origem: achado 7 da revisão final da feature 2 (`review-final.md`). O problema 
 
 **Blocked by:** nenhum.
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] Reprodução registrada: depois de alterar uma classe do starter que não seja `ContextAwareProperties`, uma compilação incremental gera o JSON sem descrições
 - [x] Causa identificada
