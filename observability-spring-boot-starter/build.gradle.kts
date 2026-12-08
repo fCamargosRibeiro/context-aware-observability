@@ -76,6 +76,13 @@ abstract class StarterJarArgument : CommandLineArgumentProvider {
     override fun asArguments() = listOf("-Dstarter.jar=${jar.get().asFile.absolutePath}")
 }
 
+// O spring-boot-configuration-processor é "aggregating": numa compilação incremental, o Gradle entrega a ele as
+// classes inalteradas já compiladas, sem Javadoc, e a metadata sai sem as descrições (ticket 12 da feature 2).
+// O starter é pequeno, então compila sempre por inteiro.
+tasks.named<JavaCompile>("compileJava") {
+    options.isIncremental = false
+}
+
 tasks.named<Test>("test") {
     val argument = objects.newInstance<StarterJarArgument>()
     argument.jar.set(tasks.named<Jar>("jar").flatMap { it.archiveFile })
