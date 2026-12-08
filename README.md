@@ -180,13 +180,19 @@ class AccountClient {
 
 **Tracing:** o Micrometer continua responsável pelo `traceparent` e pelo baggage. O starter não lê, grava nem remove nada do baggage, e a propagação funciona igual sem tracer.
 
-**Colisão com o baggage.** Com a propagação ligada, a aplicação não sobe se o nome do header de correlação constar em `management.tracing.baggage.remote-fields` ou em `management.tracing.baggage.correlation.fields`, comparando sem distinguir caixa. O ID teria dois caminhos, e o do baggage não passa pela política de confiança. A mensagem nomeia as duas propriedades:
+**Colisão do header com o baggage.** Com a propagação ligada, a aplicação não sobe se o nome do header de correlação constar em `management.tracing.baggage.remote-fields` ou em `management.tracing.baggage.correlation.fields`, comparando sem distinguir caixa. O ID teria dois caminhos, e o do baggage não passa pela política de confiança. A mensagem nomeia as duas propriedades:
 
 ```text
 java.lang.IllegalStateException: context-aware.correlation.header (X-Correlation-Id) must not be listed in management.tracing.baggage.remote-fields: the Correlation ID is propagated only by the starter interceptor (ADR-0009). Remove it from management.tracing.baggage.remote-fields.
 ```
 
-**Desligar só a propagação:** `context-aware.propagation.enabled=false`. Nenhum interceptor é instalado e a verificação de colisão não roda; a entrada, a resposta e os logs continuam como antes.
+**Chave do MDC em `correlation.fields`.** Com o starter habilitado, a aplicação também não sobe se a chave do MDC do starter (`context-aware.correlation.mdc-key`, padrão `correlationId`) constar em `management.tracing.baggage.correlation.fields`, comparando sem distinguir caixa. O Micrometer gravaria nessa chave do MDC o valor recebido no header W3C `baggage`, e os logs mostrariam um ID que não passou pela política de confiança. Essa verificação vale **também com a propagação desligada**, porque protege os logs da entrada:
+
+```text
+java.lang.IllegalStateException: context-aware.correlation.mdc-key (correlationId) must not be listed in management.tracing.baggage.correlation.fields: the tracer would write the inbound baggage value into it, bypassing the trust policy (ADR-0005, ADR-0009). Remove it from management.tracing.baggage.correlation.fields.
+```
+
+**Desligar só a propagação:** `context-aware.propagation.enabled=false`. Nenhum interceptor é instalado e a verificação de colisão do header não roda; a da chave do MDC continua. A entrada, a resposta e os logs ficam como antes.
 
 > **Atenção:** com a propagação desligada, se você listar o nome do header de correlação em `remote-fields`, o tracer volta a propagar o valor **recebido** sem nenhuma validação, inclusive um ID que a política de confiança descartou. Essa configuração passa a ser sua.
 
@@ -199,7 +205,7 @@ java.lang.IllegalStateException: context-aware.correlation.header (X-Correlation
 | `context-aware.correlation.mdc-key` | `correlationId` | Chave do MDC em que o ID é projetado |
 | `context-aware.correlation.return-in-response` | `true` | Devolve o ID no header de resposta |
 | `context-aware.correlation.trust-inbound` | `false` | Preserva um ID válido recebido. Desligado, sempre gera um novo |
-| `context-aware.propagation.enabled` | `true` | Propaga o ID nas chamadas do `RestClient` do builder auto-configurado. Desligada, a verificação de colisão com o baggage também não roda |
+| `context-aware.propagation.enabled` | `true` | Propaga o ID nas chamadas do `RestClient` do builder auto-configurado. Desligada, a verificação de colisão do header com o baggage também não roda; a da chave do MDC continua |
 
 As propriedades têm metadata de configuração, então a IDE oferece autocomplete e documentação.
 
@@ -207,7 +213,8 @@ As propriedades têm metadata de configuração, então a IDE oferece autocomple
 
 - `header` está em branco ou não é um nome de header HTTP válido (token da RFC 9110);
 - `mdc-key` está em branco, tem espaço nas pontas ou caractere de controle, ou é `traceId` ou `spanId`, reservadas ao tracing;
-- com a propagação ligada, `header` consta em `management.tracing.baggage.remote-fields` ou `management.tracing.baggage.correlation.fields`.
+- com a propagação ligada, `header` consta em `management.tracing.baggage.remote-fields` ou `management.tracing.baggage.correlation.fields`;
+- `mdc-key` consta em `management.tracing.baggage.correlation.fields`, com a propagação ligada ou desligada.
 
 ## Uso no código
 

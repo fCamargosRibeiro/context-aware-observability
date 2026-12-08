@@ -20,8 +20,8 @@ public record ContextAwareProperties(
 
     /**
      * @param enabled Propaga o Correlation ID do escopo ativo no header de correlação das chamadas feitas pelo
-     *                {@code RestClient} do builder auto-configurado. Desligada, a verificação de colisão com o baggage
-     *                do tracing também não roda.
+     *                {@code RestClient} do builder auto-configurado. Desligada, a verificação de colisão do header com o
+     *                baggage do tracing também não roda; a da chave do MDC continua.
      */
     public record Propagation(@DefaultValue("true") boolean enabled) {
     }
