@@ -5,7 +5,7 @@ Status: ready-for-agent
 
 - **ID:** SPEC-002
 - **Feature:** 2 (`docs/architecture.md` §8)
-- **Status da spec:** aprovada pelo mantenedor em 2026-12-06.
+- **Status da spec:** aprovada pelo mantenedor em 2026-12-06. Alterada em 2026-12-07, com autorização do mantenedor, para validar o Correlation ID definido pela API do core (história 30, RF-10, RNF-01, CA-18), a partir da revisão do ticket 06.
 - **ADRs relacionados:** ADR-0001, ADR-0002, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010
 - **Decisões de base:** `grilling.md` desta pasta (F2.1 a F2.14, com as revisões após o primeiro spike) e os spikes [01](issues/01-spike-baggage-otel.md) e [02](issues/02-spike-interceptor-restclient.md)
 - **Depende de:** SPEC-001 (concluída em 2026-12-06)
@@ -66,6 +66,7 @@ O `payment-service` passa a chamar um novo `account-service`, configurado como s
 27. Como avaliador da POC, quero dois serviços de exemplo, `payment-service` (borda) e `account-service` (interno), para ver o mesmo Correlation ID atravessar a chamada entre eles.
 28. Como desenvolvedor, quero autocomplete e documentação da nova propriedade na IDE.
 29. Como mantenedor, quero que o novo componente respeite as fronteiras verificadas pela suíte de arquitetura.
+30. Como desenvolvedor que abre escopos pela API do core, quero que um Correlation ID vazio, com caractere de controle ou fora do formato seja recusado ao montar o contexto, para que ele nunca chegue a um header de saída nem ao MDC.
 
 ## Requisitos funcionais
 
@@ -78,10 +79,11 @@ O `payment-service` passa a chamar um novo `account-service`, configurado como s
 - **RF-07:** Nova propriedade `context-aware.propagation.enabled`, padrão `true`. Com `false`, nenhum interceptor é instalado e a verificação de colisão não roda; o restante da feature 1 continua igual. Com `context-aware.enabled=false`, nada da propagação é registrado, seja qual for essa propriedade.
 - **RF-08:** O interceptor não emite logs, nem quando não acrescenta o header.
 - **RF-09:** Fornecer `samples/account-service` (serviço interno, `trust-inbound=true`) e fazer o endpoint do `samples/payment-service` chamar o `account-service` pelo `RestClient` do builder auto-configurado. Os dois exemplos usam Micrometer Tracing com o bridge OTel, sem exporter, e exibem `correlationId` e `traceId` no formato de log. O README mostra a chamada e as linhas dos dois serviços.
+- **RF-10:** `ExecutionContext.withCorrelationId` aplica ao ID a regra de formato do ADR-0005: até 128 caracteres de `[A-Za-z0-9._-]`, sem vazio e sem caractere de controle. Com `null`, lança `NullPointerException`; com valor fora da regra, `IllegalArgumentException`. A mensagem nomeia o motivo (vazio, caractere de controle, tamanho ou formato) sem repetir o valor recebido. O contexto não é criado, e nenhum escopo, log ou chamada de saída usa o valor.
 
 ## Requisitos não funcionais
 
-- **RNF-01:** `observability-core` continua sem dependência de Spring, SLF4J/MDC ou transporte (ADR-0001). A feature 2 não altera o core.
+- **RNF-01:** `observability-core` continua sem dependência de Spring, SLF4J/MDC ou transporte (ADR-0001). A única alteração da feature 2 no core é a validação do RF-10, sem dependência nova e sem ciclo entre componentes.
 - **RNF-02:** A biblioteca continua sem chave de domínio. Pix e contas só aparecem em `samples/` (ADR-0006).
 - **RNF-03:** Java 25 e Spring Boot 4.1.x (ADR-0007). O starter não ganha dependência de runtime nova: o cliente HTTP vem da aplicação. O `spring-boot-restclient` entra no starter só como dependência opcional (`compileOnly`).
 - **RNF-04:** Nenhum log da biblioteca acima de DEBUG por chamada; o interceptor não registra nada (RF-08).
@@ -111,6 +113,7 @@ Na borda HTTP (seam 1), um destinatário HTTP local, independente do starter, re
 | CA-15 | Dada a suíte de arquitetura, quando ela roda, então o core continua sem dependência de Spring, SLF4J ou transporte, não há ciclos e o novo componente `integration.restclient` só usa outros componentes pelo `api` | ArchUnit | 29 | RNF-01 |
 | CA-16 | Dados o `payment-service` (borda) e o `account-service` (interno), com o formato de log dos exemplos, quando se executa a chamada documentada no README, então a linha do endpoint do `payment-service` e a do `account-service` mostram o mesmo `correlationId`, igual ao header da resposta, e o mesmo `traceId` | Exemplo | 14, 27 | RF-09 |
 | CA-17 | Dados `trust-inbound=true`, a entrada `A` e um interceptor da aplicação registrado no builder injetado depois do customizador do starter, quando o endpoint faz uma chamada em que esse interceptor usa `set` para o header de correlação com `B`, então o destinatário recebe exatamente `B`. Na variante com `add`, o destinatário recebe dois valores, `A` e `B`, o comportamento documentado | 1 | 5, 23 | RF-02 |
+| CA-18 | Dados IDs válidos (`job-1`, um UUID, 128 caracteres permitidos), quando se monta o contexto pela API do core, então ele traz o ID. Dados `null`, `""`, `" "`, um valor com CR/LF ou tabulação, 129 caracteres e um valor com caractere fora do formato (por exemplo `pedido 123`), então a montagem falha com a exceção do RF-10, a mensagem nomeia o motivo e não contém o valor, e o contexto ativo na thread continua o anterior. No seam 1, um código que tenta abrir um escopo com CR/LF antes de uma chamada recebe a exceção, e nenhuma chamada chega ao destinatário | Core e 1 | 30 | RF-10 |
 
 ## Casos de erro
 
@@ -124,6 +127,7 @@ Na borda HTTP (seam 1), um destinatário HTTP local, independente do starter, re
 | Mesma colisão com `propagation.enabled=false` ou `enabled=false` | A aplicação inicia; a configuração de tracing é dela |
 | Chave homônima no `baggage` W3C recebido | Limitação aceita (ADR-0009): o propagador do tracer a reenvia dentro de `baggage`; o header dedicado leva o ID dos logs |
 | Chamada por cliente fora do escopo (RF-01) | Sem propagação (limitação documentada) |
+| Escopo montado pela API do core com ID nulo, vazio, com caractere de controle, longo demais ou fora do formato | A montagem falha (RF-10), com mensagem que nomeia o motivo sem repetir o valor; nenhum header nem log usa o valor |
 
 ## Implementation Decisions
 
@@ -132,7 +136,7 @@ Na borda HTTP (seam 1), um destinatário HTTP local, independente do starter, re
 - `samples/payment-service` (alterado);
 - `samples/account-service` (novo, previsto no `docs/architecture.md` §3).
 
-O `observability-core` não muda.
+O `observability-core` muda só no RF-10: `context.api` passa a usar, pelo `api`, a regra de formato de `correlation.api`, que hoje fica privada em `CorrelationIdResolver`. Hoje `correlation` não depende de `context`, então não surge ciclo. A regra continua uma só, sem duplicação. O ticket decide como expô-la no `api`.
 
 **Componentes:**
 - `integration.restclient` (starter, interno), previsto no `docs/architecture.md` §4:
@@ -175,6 +179,7 @@ O `observability-core` não muda.
   - A concorrência do CA-10 usa barreira com timeout, sem `sleep`, como o CA-15 da SPEC-001.
   - O CA-17 registra um interceptor da aplicação de teste no builder injetado.
 - **Inicialização:** `WebApplicationContextRunner` e `ApplicationContextRunner` com as auto-configurações do starter, como em `StarterStartupComponentTest`. O CA-13 remove o Micrometer Tracing e, em outra variante, o `spring-boot-restclient` com `FilteredClassLoader`.
+- **Core (unitário):** o CA-18 testa `ExecutionContext` pela API pública, como `ExecutionContextTest`, sem Spring.
 - **Artefato:** `ConfigurationMetadataTest` passa a esperar seis propriedades.
 - **Exemplo:** um teste de componente no `payment-service` sobe as duas aplicações em portas efêmeras, faz a chamada do README e lê a saída formatada dos dois serviços, como `PaymentServiceComponentTest`.
 - **ArchUnit:** as regras existentes de `ComponentBoundariesTest` e `CoreIndependenceTest` cobrem o novo componente sem regra nova.
