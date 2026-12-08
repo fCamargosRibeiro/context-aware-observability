@@ -1,17 +1,22 @@
 package io.github.fcamargosribeiro.observability.integration.restclient;
 
 import io.github.fcamargosribeiro.observability.autoconfigure.api.ContextAwareProperties;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.restclient.RestClientCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Condition;
 import org.springframework.context.annotation.ConditionContext;
 import org.springframework.context.annotation.Conditional;
+import org.springframework.core.env.Environment;
 import org.springframework.core.type.AnnotatedTypeMetadata;
+
+import java.util.List;
 
 /**
  * Instala o interceptor de propagação do Correlation ID em cada {@code RestClient.Builder} auto-configurado pelo
@@ -25,11 +30,43 @@ import org.springframework.core.type.AnnotatedTypeMetadata;
 @EnableConfigurationProperties(ContextAwareProperties.class)
 public class RestClientCorrelationAutoConfiguration {
 
+    /** Campos de baggage do tracing que não podem repetir o nome do header de correlação (ADR-0009). */
+    private static final List<String> BAGGAGE_FIELD_PROPERTIES = List.of(
+            "management.tracing.baggage.remote-fields",
+            "management.tracing.baggage.correlation.fields");
+
     /** O Boot aplica os customizadores uma vez a cada builder, que é de escopo protótipo. */
     @Bean
     RestClientCustomizer contextAwareCorrelationRestClientCustomizer(ContextAwareProperties properties) {
         var interceptor = new CorrelationPropagationInterceptor(properties.correlation().header());
         return builder -> builder.requestInterceptor(interceptor);
+    }
+
+    /**
+     * Recusa a inicialização se o header de correlação também for um campo de baggage: o ID teria dois caminhos, e
+     * o do baggage não passa pela política de confiança. Como {@link SmartInitializingSingleton}, roda ao fim da
+     * subida mesmo com inicialização preguiçosa, sem esperar que algum {@code RestClient.Builder} seja criado.
+     */
+    @Bean
+    SmartInitializingSingleton contextAwareBaggageCollisionCheck(ContextAwareProperties properties,
+                                                                 Environment environment) {
+        return () -> rejectBaggageFieldNamedAs(properties.correlation().header(), Binder.get(environment));
+    }
+
+    /**
+     * Lê as listas pelo {@link Binder}, sem depender das classes do Micrometer, e compara sem distinguir caixa e sem
+     * os espaços em volta, que um valor indexado no {@code .properties} preserva.
+     */
+    private static void rejectBaggageFieldNamedAs(String header, Binder binder) {
+        for (String property : BAGGAGE_FIELD_PROPERTIES) {
+            List<String> fields = binder.bind(property, Bindable.listOf(String.class)).orElse(List.of());
+            if (fields.stream().anyMatch(field -> field.strip().equalsIgnoreCase(header))) {
+                throw new IllegalStateException("context-aware.correlation.header (" + header
+                        + ") must not be listed in " + property
+                        + ": the Correlation ID is propagated only by the starter interceptor (ADR-0009)."
+                        + " Remove it from " + property + ".");
+            }
+        }
     }
 
     /** Igual à de {@code MdcAutoConfiguration}: {@code context-aware.enabled} convertido como o binder. */

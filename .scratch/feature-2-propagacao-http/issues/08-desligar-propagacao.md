@@ -13,3 +13,8 @@
 - [ ] `.\gradlew.bat check` executado com sucesso, sem regressão
 
 ## Comments
+
+### Nota da revisão do ticket 07 (2026-12-07)
+
+- A condição `StarterEnabled` agora existe em três cópias: `MdcAutoConfiguration`, `WebMvcCorrelationAutoConfiguration` e `RestClientCorrelationAutoConfiguration`. No CA-12, os testes de `context-aware.enabled=false` devem cobrir também a auto-configuração da propagação, com as mesmas grafias já testadas para as outras duas em `StarterStartupComponentTest` (por exemplo `FALSE`, `0`, `no`, `off`). Assim as três cópias não divergem.
+- A verificação de colisão é o bean `contextAwareBaggageCollisionCheck`, separado do customizador, desde a revisão do ticket 07. O CA-12 deve verificar que, com `propagation.enabled=false`, nenhum dos dois é registrado.
