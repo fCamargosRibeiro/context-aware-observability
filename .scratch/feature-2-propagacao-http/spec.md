@@ -1,11 +1,11 @@
 Approved: 2026-12-06
-Status: ready-for-agent
+Status: done
 
 # SPEC-002: Propagação HTTP de saída do Correlation ID pelo RestClient
 
 - **ID:** SPEC-002
 - **Feature:** 2 (`docs/architecture.md` §8)
-- **Status da spec:** aprovada pelo mantenedor em 2026-12-06. Alterada em 2026-12-07, com autorização do mantenedor, para validar o Correlation ID definido pela API do core (história 30, RF-10, RNF-01, CA-18), a partir da revisão do ticket 06. Alterada de novo em 2026-12-07, com autorização do mantenedor, para recusar a chave do MDC em `correlation.fields` (história 31, RF-07, RF-11, CA-19), a partir da revisão do ticket 09.
+- **Status da spec:** CONCLUÍDA em 2026-12-07: os tickets 03 a 12 foram implementados, revisados e aceitos, e a revisão final (`review-final.md`) confirmou os 19 CAs, os 11 RFs e os 6 RNFs. Aprovada pelo mantenedor em 2026-12-06. Alterada em 2026-12-07, com autorização do mantenedor, para validar o Correlation ID definido pela API do core (história 30, RF-10, RNF-01, CA-18), a partir da revisão do ticket 06. Alterada de novo em 2026-12-07, com autorização do mantenedor, para recusar a chave do MDC em `correlation.fields` (história 31, RF-07, RF-11, CA-19), a partir da revisão do ticket 09.
 - **ADRs relacionados:** ADR-0001, ADR-0002, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010
 - **Decisões de base:** `grilling.md` desta pasta (F2.1 a F2.14, com as revisões após o primeiro spike) e os spikes [01](issues/01-spike-baggage-otel.md) e [02](issues/02-spike-interceptor-restclient.md)
 - **Depende de:** SPEC-001 (concluída em 2026-12-06)
