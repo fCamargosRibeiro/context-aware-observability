@@ -34,6 +34,7 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.as;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 /**
@@ -114,6 +115,19 @@ class RestClientPropagationComponentTest {
         ReceivedCall call = assertThat(receiver.callsWith(callId)).singleElement().actual();
         assertThat(call.values("X-Correlation-Id")).containsExactly(loggedId);
         assertThat(loggedId).isNotEqualTo("forjado");
+    }
+
+    // CA-18 da SPEC-002, no seam 1
+    @Test
+    void givenCodeThatOpensAScopeWithCrLf_whenItIsAboutToCall_thenBuildingTheContextFailsAndNoCallReachesTheReceiver() {
+        // given
+        String callId = UUID.randomUUID().toString();
+
+        // when / then
+        assertThatThrownBy(() -> mvc.perform(get("/probe/outbound/invalid-scope").param("call", callId)))
+                .hasRootCauseInstanceOf(IllegalArgumentException.class)
+                .rootCause().hasMessageContaining("control character").message().doesNotContain("forjado");
+        assertThat(receiver.callsWith(callId)).isEmpty();
     }
 
     // CA-04

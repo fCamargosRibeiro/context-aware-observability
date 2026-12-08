@@ -1,5 +1,8 @@
 package io.github.fcamargosribeiro.observability.context.api;
 
+import io.github.fcamargosribeiro.observability.correlation.api.CorrelationIdFormat;
+import io.github.fcamargosribeiro.observability.correlation.api.CorrelationIdResolution.RejectionReason;
+
 import java.util.Objects;
 import java.util.Optional;
 
@@ -28,8 +31,32 @@ public final class ExecutionContext {
         return ContextStorage.get();
     }
 
+    /**
+     * Um contexto com o Correlation ID informado. O ID segue a mesma regra de formato de um ID recebido na entrada
+     * (ADR-0005), para que um valor inválido nunca chegue ao MDC nem a um header de saída (RF-10 da SPEC-002).
+     *
+     * @throws NullPointerException     se o ID for nulo
+     * @throws IllegalArgumentException se o ID for vazio, tiver caractere de controle, passar de 128 caracteres ou
+     *                                  sair do formato; a mensagem nomeia o motivo sem repetir o valor
+     */
     public ExecutionContext withCorrelationId(String correlationId) {
+        Objects.requireNonNull(correlationId, "correlationId");
+        if (CorrelationIdFormat.isEmpty(correlationId)) {
+            throw new IllegalArgumentException("correlationId must not be empty");
+        }
+        CorrelationIdFormat.violationOf(correlationId).ifPresent(reason -> {
+            throw new IllegalArgumentException(messageFor(reason));
+        });
         return new ExecutionContext(correlationId);
+    }
+
+    private static String messageFor(RejectionReason reason) {
+        return switch (reason) {
+            case CONTROL_CHARACTER -> "correlationId must not contain a control character";
+            case TOO_LONG -> "correlationId must not be longer than 128 characters";
+            case INVALID_FORMAT -> "correlationId must match the format [A-Za-z0-9._-]";
+            case REPEATED -> throw new IllegalStateException("CorrelationIdFormat never reports " + reason);
+        };
     }
 
     public Optional<String> correlationId() {

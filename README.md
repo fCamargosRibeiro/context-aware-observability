@@ -160,6 +160,8 @@ try (ContextScope scope = ExecutionContext.current().withCorrelationId("lote-42"
 // logs aqui voltam ao ID da requisição
 ```
 
+O ID passado a `withCorrelationId` segue a mesma regra de formato de um ID recebido: até 128 caracteres de `[A-Za-z0-9._-]`, sem vazio e sem caractere de controle. Com `null`, o método lança `NullPointerException`; com um valor fora da regra (por exemplo `pedido 123`), `IllegalArgumentException`, com uma mensagem que nomeia o motivo sem repetir o valor. O contexto não é criado, e o escopo ativo continua o anterior.
+
 A projeção no MDC vale só dentro de uma requisição atendida pelo filtro do starter: o escopo aninhado herda do escopo da requisição o adaptador que grava o MDC. Fora de uma requisição (um `@Scheduled`, um `CommandLineRunner`, uma thread de inicialização), um escopo aberto pela API do core carrega o ID, que `ExecutionContext.current()` devolve, mas os logs saem **sem** `correlationId`.
 
 Feche o escopo na mesma thread que o abriu.

@@ -116,4 +116,15 @@ class OutboundCallController {
         };
         client.get().uri(receiver.uriFor(callId)).retrieve().toBodilessEntity();
     }
+
+    /**
+     * Tenta abrir pela API do core um escopo com um ID que tem CR/LF e, dentro dele, fazer uma chamada (CA-18 da
+     * SPEC-002). A exceção da montagem do contexto não é tratada aqui.
+     */
+    @GetMapping("/probe/outbound/invalid-scope")
+    void invalidScope(@RequestParam("call") String callId) {
+        try (ContextScope scope = ExecutionContext.empty().withCorrelationId("job-1\r\nforjado").open()) {
+            restClient.get().uri(receiver.uriFor(callId)).retrieve().toBodilessEntity();
+        }
+    }
 }

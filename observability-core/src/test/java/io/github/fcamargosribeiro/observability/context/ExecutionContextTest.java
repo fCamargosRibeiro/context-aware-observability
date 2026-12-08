@@ -4,12 +4,17 @@ import io.github.fcamargosribeiro.observability.context.api.ContextActivationLis
 import io.github.fcamargosribeiro.observability.context.api.ContextScope;
 import io.github.fcamargosribeiro.observability.context.api.ExecutionContext;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -254,5 +259,73 @@ class ExecutionContextTest {
 
     private static String currentId() {
         return ExecutionContext.current().correlationId().orElse(null);
+    }
+
+    // CA-18 da SPEC-002: ID inválido definido pela API do core é recusado ao montar o contexto
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidCorrelationIds")
+    void givenInvalidCorrelationId_whenContextIsBuilt_thenItFailsNamingTheReasonWithoutTheValueAndKeepsTheActiveContext(
+            String description, String invalidId, String reason) {
+        // given
+        var a = ExecutionContext.empty().withCorrelationId("A");
+
+        try (ContextScope outer = a.open()) {
+            // when / then
+            assertThatThrownBy(() -> ExecutionContext.empty().withCorrelationId(invalidId))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining(reason)
+                    .message().doesNotContain(invalidId);
+            assertThat(currentId()).isEqualTo("A");
+        }
+    }
+
+    // CA-18 da SPEC-002: vazio ou só espaços; não há valor a procurar na mensagem
+    @ParameterizedTest(name = "''{0}''")
+    @ValueSource(strings = {"", " "})
+    void givenEmptyCorrelationId_whenContextIsBuilt_thenItFailsAsEmptyAndKeepsTheActiveContext(String emptyId) {
+        // given
+        var a = ExecutionContext.empty().withCorrelationId("A");
+
+        try (ContextScope outer = a.open()) {
+            // when / then
+            assertThatThrownBy(() -> ExecutionContext.empty().withCorrelationId(emptyId))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("empty");
+            assertThat(currentId()).isEqualTo("A");
+        }
+    }
+
+    static Stream<Arguments> invalidCorrelationIds() {
+        return Stream.of(
+                Arguments.of("CR/LF", "job-1\r\nforjado", "control character"),
+                Arguments.of("tabulação", "job-1\tforjado", "control character"),
+                Arguments.of("129 caracteres", "a".repeat(129), "128 characters"),
+                Arguments.of("fora do formato", "pedido 123", "format"));
+    }
+
+    // CA-18 da SPEC-002: nulo
+    @Test
+    void givenNullCorrelationId_whenContextIsBuilt_thenItThrowsNullPointerException() {
+        // given
+        String nullId = null;
+
+        // when / then
+        assertThatThrownBy(() -> ExecutionContext.empty().withCorrelationId(nullId))
+                .isInstanceOf(NullPointerException.class);
+    }
+
+    // CA-18 da SPEC-002: IDs válidos, inclusive no limite de tamanho
+    @ParameterizedTest
+    @MethodSource("validCorrelationIds")
+    void givenValidCorrelationId_whenContextIsBuilt_thenItCarriesTheId(String validId) {
+        // given / when
+        var context = ExecutionContext.empty().withCorrelationId(validId);
+
+        // then
+        assertThat(context.correlationId()).contains(validId);
+    }
+
+    static Stream<String> validCorrelationIds() {
+        return Stream.of("job-1", "3f2b8c1e-9d4a-4e7b-a1c2-5d6e7f8a9b0c", "aZ0._-".repeat(21) + "ab");
     }
 }

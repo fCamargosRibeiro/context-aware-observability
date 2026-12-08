@@ -7,16 +7,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.regex.Pattern;
 
 /**
  * Resolve o Correlation ID de uma unidade de trabalho a partir dos valores recebidos no header de correlação,
  * aplicando a política de confiança do ADR-0005. Não conhece HTTP nem MDC.
  */
 public final class CorrelationIdResolver {
-
-    private static final int MAX_LENGTH = 128;
-    private static final Pattern ALLOWED_FORMAT = Pattern.compile("[A-Za-z0-9._-]+");
 
     /**
      * @param receivedValues todos os valores recebidos no header de correlação (zero, um ou vários); nem a lista
@@ -43,31 +39,12 @@ public final class CorrelationIdResolver {
         if (receivedValues.size() > 1 || received.indexOf(',') >= 0) {
             return rejected(RejectionReason.REPEATED);
         }
-        if (isEmptyOrOnlyAsciiSpaces(received)) {
+        if (CorrelationIdFormat.isEmpty(received)) {
             return generated(Outcome.GENERATED_ABSENT);
         }
-        return rejectionOf(received)
+        return CorrelationIdFormat.violationOf(received)
                 .map(CorrelationIdResolver::rejected)
                 .orElseGet(() -> CorrelationIdResolution.of(received, Outcome.ACCEPTED));
-    }
-
-    /** Só o espaço ASCII (U+0020): uma tabulação, por exemplo, é caractere de controle e leva à rejeição. */
-    private static boolean isEmptyOrOnlyAsciiSpaces(String value) {
-        return value.chars().allMatch(c -> c == ' ');
-    }
-
-    /** Caractere de controle primeiro, por ser o vetor de injeção em log; depois tamanho; depois formato. */
-    private static Optional<RejectionReason> rejectionOf(String value) {
-        if (value.chars().anyMatch(Character::isISOControl)) {
-            return Optional.of(RejectionReason.CONTROL_CHARACTER);
-        }
-        if (value.length() > MAX_LENGTH) {
-            return Optional.of(RejectionReason.TOO_LONG);
-        }
-        if (!ALLOWED_FORMAT.matcher(value).matches()) {
-            return Optional.of(RejectionReason.INVALID_FORMAT);
-        }
-        return Optional.empty();
     }
 
     private static CorrelationIdResolution rejected(RejectionReason reason) {
