@@ -10,9 +10,21 @@ import java.util.Set;
  *
  * @param enabled     Habilita o starter. Desligado, nenhum bean dele é registrado e as validações não rodam.
  * @param correlation Configuração do Correlation ID.
+ * @param propagation Configuração da propagação de saída do Correlation ID.
  */
 @ConfigurationProperties("context-aware")
-public record ContextAwareProperties(@DefaultValue("true") boolean enabled, @DefaultValue Correlation correlation) {
+public record ContextAwareProperties(
+        @DefaultValue("true") boolean enabled,
+        @DefaultValue Correlation correlation,
+        @DefaultValue Propagation propagation) {
+
+    /**
+     * @param enabled Propaga o Correlation ID do escopo ativo no header de correlação das chamadas feitas pelo
+     *                {@code RestClient} do builder auto-configurado. Desligada, a verificação de colisão com o baggage
+     *                do tracing também não roda.
+     */
+    public record Propagation(@DefaultValue("true") boolean enabled) {
+    }
 
     /**
      * @param header           Nome do header HTTP lido na entrada e devolvido na resposta.

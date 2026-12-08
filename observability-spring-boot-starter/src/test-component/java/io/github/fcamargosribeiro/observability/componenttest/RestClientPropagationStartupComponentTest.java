@@ -32,8 +32,11 @@ class RestClientPropagationStartupComponentTest {
     private static final String REMOTE_FIELDS = "management.tracing.baggage.remote-fields";
     private static final String CORRELATION_FIELDS = "management.tracing.baggage.correlation.fields";
 
-    /** Nome do bean do customizador do starter, o único bean da propagação. */
+    /** Nome do bean do customizador do starter; com {@code COLLISION_CHECK}, os dois beans da propagação. */
     private static final String PROPAGATION_CUSTOMIZER = "contextAwareCorrelationRestClientCustomizer";
+
+    /** Nome do bean que verifica a colisão com o baggage na inicialização. */
+    private static final String COLLISION_CHECK = "contextAwareBaggageCollisionCheck";
 
     /** Pacote do Micrometer Tracing, removido do classpath nas variantes do CA-13. */
     private static final String MICROMETER_TRACING = "io.micrometer.tracing";
@@ -165,6 +168,38 @@ class RestClientPropagationStartupComponentTest {
         nonWeb.run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(context).doesNotHaveBean(PROPAGATION_CUSTOMIZER);
+        });
+    }
+
+    // CA-12, propagação desligada com cada colisão do CA-11
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("collisions")
+    void givenPropagationDisabledAndHeaderListedAsBaggageField_whenContextStarts_thenItStartsWithoutPropagationBeans(
+            String description, String conflictingProperty, String[] properties) {
+        // given
+        var disabled = runner.withPropertyValues(properties).withPropertyValues("context-aware.propagation.enabled=false");
+
+        // when / then
+        disabled.run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context).doesNotHaveBean(PROPAGATION_CUSTOMIZER).doesNotHaveBean(COLLISION_CHECK);
+            assertThat(context).hasBean("contextAwareCorrelationFilter");
+        });
+    }
+
+    // CA-12, starter inteiro desligado, com as grafias de falso aceitas pelo binder
+    @ParameterizedTest(name = "context-aware.enabled={0}")
+    @ValueSource(strings = {"false", "FALSE", "0", "no", "off"})
+    void givenStarterDisabled_whenContextStartsWithPropagationEnabledAndACollision_thenNoPropagationBeanIsRegistered(
+            String disabled) {
+        // given
+        var starterDisabled = runner.withPropertyValues("context-aware.enabled=" + disabled,
+                "context-aware.propagation.enabled=true", REMOTE_FIELDS + "=X-Correlation-Id");
+
+        // when / then
+        starterDisabled.run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context).doesNotHaveBean(PROPAGATION_CUSTOMIZER).doesNotHaveBean(COLLISION_CHECK);
         });
     }
 

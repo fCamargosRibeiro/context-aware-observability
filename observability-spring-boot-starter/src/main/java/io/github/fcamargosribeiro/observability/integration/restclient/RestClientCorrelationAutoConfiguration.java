@@ -24,7 +24,8 @@ import java.util.List;
  * Pública apenas porque o Spring exige; não faz parte da API suportada.
  */
 @AutoConfiguration
-@Conditional(RestClientCorrelationAutoConfiguration.StarterEnabled.class)
+@Conditional({RestClientCorrelationAutoConfiguration.StarterEnabled.class,
+        RestClientCorrelationAutoConfiguration.PropagationEnabled.class})
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @ConditionalOnClass(RestClientCustomizer.class)
 @EnableConfigurationProperties(ContextAwareProperties.class)
@@ -66,6 +67,18 @@ public class RestClientCorrelationAutoConfiguration {
                         + ": the Correlation ID is propagated only by the starter interceptor (ADR-0009)."
                         + " Remove it from " + property + ".");
             }
+        }
+    }
+
+    /**
+     * {@code context-aware.propagation.enabled}, convertido como o binder. Desligada, nem o interceptor nem a
+     * verificação de colisão são registrados; a configuração de tracing fica com a aplicação (RF-07).
+     */
+    static final class PropagationEnabled implements Condition {
+        @Override
+        public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+            return Binder.get(context.getEnvironment()).bind("context-aware.propagation.enabled", Boolean.class)
+                    .orElse(true);
         }
     }
 

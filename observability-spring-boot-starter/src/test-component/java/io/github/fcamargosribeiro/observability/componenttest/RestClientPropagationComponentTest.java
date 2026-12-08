@@ -316,6 +316,32 @@ class RestClientPropagationComponentTest {
         }
     }
 
+    // CA-12, no seam 1
+    @Nested
+    @TestPropertySource(properties = "context-aware.propagation.enabled=false")
+    class GivenPropagationDisabled {
+
+        @Test
+        void whenEndpointCallsInsideTheRequestScope_thenNoCorrelationHeaderLeavesButInboundAndLogsKeepTheId()
+                throws Exception {
+            // given: propagação desligada, confiança padrão (borda) e um ID recebido, com o escopo da requisição
+            // ativo durante a chamada
+            String callId = UUID.randomUUID().toString();
+
+            // when
+            MvcResult result = mvc.perform(get("/probe/outbound").param("call", callId)
+                    .header("X-Correlation-Id", "recebido")).andReturn();
+
+            // then: a entrada segue a política da feature 1 (o ID recebido é descartado), e logs e resposta concordam
+            assertThat(result.getResponse().getStatus()).isEqualTo(200);
+            String loggedId = assertThat(endpointLogs.mdcValues("correlationId")).singleElement().isNotNull().actual();
+            assertThat(loggedId).isNotEqualTo("recebido");
+            assertThat(result.getResponse().getHeader("X-Correlation-Id")).isEqualTo(loggedId);
+            ReceivedCall call = assertThat(receiver.callsWith(callId)).singleElement().actual();
+            assertThat(call.values("X-Correlation-Id")).isEmpty();
+        }
+    }
+
     /** CA-17: {@code set} substitui o ID do escopo; {@code add} acrescenta, e o destinatário recebe os dois. */
     static Stream<Arguments> appInterceptorOutcomes() {
         return Stream.of(
