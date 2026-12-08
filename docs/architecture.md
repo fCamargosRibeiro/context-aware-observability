@@ -83,6 +83,16 @@ Regras:
 
 **Limitação conhecida:** o evento em que o contêiner registra a exceção não tratada com o stack trace (no Tomcat, `StandardWrapperValve`: "Servlet.service() ... threw exception") sai **sem** `correlationId`. Ele é emitido depois que o escopo do passo 6 fecha e antes de o dispatch `ERROR` reabri-lo. Os eventos da aplicação, os da página de erro e o header do 500 trazem o ID; para ligar o stack trace ao ID, a aplicação deve registrar a exceção (ex.: num `@ControllerAdvice`) enquanto o escopo está aberto.
 
+### Fluxo de saída (feature 2)
+
+1. Na inicialização, com o starter e `context-aware.propagation.enabled` ligados, aplicação web servlet e `RestClientCustomizer` no classpath, `integration.restclient` registra um `RestClientCustomizer`. O Spring Boot o aplica uma vez a cada `RestClient.Builder` auto-configurado (escopo protótipo), e ele acrescenta o interceptor de correlação.
+2. Nas mesmas condições, a inicialização falha se o header de correlação constar em `management.tracing.baggage.remote-fields` ou `management.tracing.baggage.correlation.fields` (sem distinguir caixa), lidas pelo `Binder`, sem classes do Micrometer.
+3. A aplicação faz uma chamada pelo `RestClient` criado com esse builder. A instrumentação do Boot já gravou o `traceparent` e o baggage, quando há tracing.
+4. O interceptor aplica a tabela do ADR-0009, lendo `ExecutionContext.current()` naquele momento: header de correlação já presente na chamada (sem distinguir caixa), valor da aplicação preservado; ausente e com Correlation ID no contexto, grava esse ID; ausente e sem Correlation ID, segue sem o header. Não emite logs e não toca no baggage.
+5. Como o ID vem do escopo ativo, escopos aninhados, a restauração após exceção e o isolamento entre threads valem também para a saída. Fora de escopo, inclusive depois que o filtro fechou o escopo da requisição, a chamada sai sem o header.
+
+O ID que entra no contexto já passou pela regra de formato do ADR-0005: na borda HTTP, pelo `CorrelationIdResolver`; pela API do core, por `ExecutionContext.withCorrelationId`, que usa a mesma regra (`CorrelationIdFormat`) e recusa um valor inválido com exceção. **Limitação aceita (ADR-0009):** uma chave homônima ao header de correlação recebida no header W3C `baggage` é reenviada pelo propagador do tracer dentro de `baggage`; o header dedicado sai com o ID dos logs.
+
 ## 6. Riscos
 
 | Risco | Prob. | Impacto | O que fazer |

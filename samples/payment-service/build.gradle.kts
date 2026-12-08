@@ -12,6 +12,11 @@ dependencies {
     implementation(platform("org.springframework.boot:spring-boot-dependencies:$springBootVersion"))
     implementation(project(":observability-spring-boot-starter"))
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
+    // RestClient.Builder auto-configurado, que o starter customiza para propagar o Correlation ID (SPEC-002).
+    implementation("org.springframework.boot:spring-boot-starter-restclient")
+    // Tracing com o bridge OTel e sem exporter (ADR-0007): traceId nos logs, nada enviado para fora.
+    implementation("io.micrometer:micrometer-tracing-bridge-otel")
+    implementation("org.springframework.boot:spring-boot-micrometer-tracing-opentelemetry")
 }
 
 application {
@@ -32,6 +37,8 @@ testing {
             }
             dependencies {
                 implementation(project())
+                // CA-16 da SPEC-002: o account-service sobe na mesma JVM, numa porta efêmera.
+                implementation(project(":samples:account-service"))
                 implementation(platform("org.springframework.boot:spring-boot-dependencies:$springBootVersion"))
                 implementation("org.springframework.boot:spring-boot-starter-webmvc-test")
                 implementation("org.assertj:assertj-core")
