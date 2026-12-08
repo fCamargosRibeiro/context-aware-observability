@@ -8,7 +8,7 @@ Com a propagação habilitada, o starter envia o Correlation ID do contexto ativ
 
 O objetivo é que serviços e parceiros possam correlacionar o mesmo fluxo. Com `trust-inbound=true`, o ADR-0005 permite preservar valores como `pedido-12345`. A validação verifica o formato, e o texto aceito pode revelar informação do chamador a cada destinatário. O README deve explicitar essa consequência de habilitar a confiança na entrada.
 
-Com `context-aware.propagation.enabled=false`, o starter não instala o interceptor nem faz a verificação de colisão (ADR-0009). A aplicação mantém o controle dos headers que define e da sua configuração de tracing. Por exemplo, um campo listado pela aplicação em `remote-fields` ainda pode propagar o valor recebido.
+Com `context-aware.propagation.enabled=false`, o starter não instala o interceptor nem faz a verificação de colisão do header (ADR-0009). A recusa da chave do MDC em `correlation.fields` continua, porque protege os logs da entrada. A aplicação mantém o controle dos headers que define e da sua configuração de tracing. Por exemplo, um campo listado pela aplicação em `remote-fields` ainda pode propagar o valor recebido.
 
 **Considered Options:**
 

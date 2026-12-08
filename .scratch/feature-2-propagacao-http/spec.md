@@ -5,7 +5,7 @@ Status: ready-for-agent
 
 - **ID:** SPEC-002
 - **Feature:** 2 (`docs/architecture.md` §8)
-- **Status da spec:** aprovada pelo mantenedor em 2026-12-06. Alterada em 2026-12-07, com autorização do mantenedor, para validar o Correlation ID definido pela API do core (história 30, RF-10, RNF-01, CA-18), a partir da revisão do ticket 06.
+- **Status da spec:** aprovada pelo mantenedor em 2026-12-06. Alterada em 2026-12-07, com autorização do mantenedor, para validar o Correlation ID definido pela API do core (história 30, RF-10, RNF-01, CA-18), a partir da revisão do ticket 06. Alterada de novo em 2026-12-07, com autorização do mantenedor, para recusar a chave do MDC em `correlation.fields` (história 31, RF-07, RF-11, CA-19), a partir da revisão do ticket 09.
 - **ADRs relacionados:** ADR-0001, ADR-0002, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010
 - **Decisões de base:** `grilling.md` desta pasta (F2.1 a F2.14, com as revisões após o primeiro spike) e os spikes [01](issues/01-spike-baggage-otel.md) e [02](issues/02-spike-interceptor-restclient.md)
 - **Depende de:** SPEC-001 (concluída em 2026-12-06)
@@ -56,7 +56,7 @@ O `payment-service` passa a chamar um novo `account-service`, configurado como s
 17. Como equipe de segurança, quero a mesma falha se o nome do header estiver em `management.tracing.baggage.correlation.fields`, para que nenhum valor recebido pelo baggage chegue ao MDC sem passar pela política de confiança.
 18. Como desenvolvedor, quero que essa comparação ignore maiúsculas e minúsculas, porque nomes de header HTTP não distinguem caixa.
 19. Como desenvolvedor, quero desligar só a propagação por configuração, mantendo o Correlation ID na entrada e nos logs, para isolar problemas ou atender a uma política.
-20. Como desenvolvedor, quero que, com a propagação desligada, a verificação de colisão também não rode, para que eu mantenha o controle da minha configuração de tracing.
+20. Como desenvolvedor, quero que, com a propagação desligada, a verificação de colisão do header (RF-06) também não rode, para que eu mantenha o controle da minha configuração de tracing.
 21. Como desenvolvedor, quero que, com o starter inteiro desligado, nenhuma chamada de saída seja alterada, como se a biblioteca não existisse.
 22. Como operador, quero que requisições concorrentes propaguem cada uma o seu próprio ID, para que a correlação entre serviços seja confiável sob carga.
 23. Como desenvolvedor, quero que cada chamada leve exatamente um valor do header, para que o serviço chamado não rejeite a entrada por repetição.
@@ -67,6 +67,7 @@ O `payment-service` passa a chamar um novo `account-service`, configurado como s
 28. Como desenvolvedor, quero autocomplete e documentação da nova propriedade na IDE.
 29. Como mantenedor, quero que o novo componente respeite as fronteiras verificadas pela suíte de arquitetura.
 30. Como desenvolvedor que abre escopos pela API do core, quero que um Correlation ID vazio, com caractere de controle ou fora do formato seja recusado ao montar o contexto, para que ele nunca chegue a um header de saída nem ao MDC.
+31. Como equipe de segurança, quero que a aplicação falhe na inicialização se a chave do MDC do starter estiver em `management.tracing.baggage.correlation.fields`, mesmo com a propagação desligada, para que o tracing não grave nessa chave um valor recebido pelo baggage sem passar pela política de confiança.
 
 ## Requisitos funcionais
 
@@ -76,10 +77,11 @@ O `payment-service` passa a chamar um novo `account-service`, configurado como s
 - **RF-04:** Usar como nome do header de saída o valor efetivo de `context-aware.correlation.header` (padrão `X-Correlation-Id`). A detecção do header explícito não distingue caixa.
 - **RF-05:** Não ler, gravar, registrar nem remover nada do baggage do tracing. O starter não registra campo remoto nem campo de correlação.
 - **RF-06:** Nas mesmas condições do RF-01, falhar na inicialização se o nome efetivo do header constar em `management.tracing.baggage.remote-fields` ou em `management.tracing.baggage.correlation.fields`, sem distinguir caixa e inclusive quando o header usa o padrão por omissão. A mensagem nomeia `context-aware.correlation.header` e a propriedade de tracing em conflito. A verificação não depende das classes do Micrometer estarem no classpath.
-- **RF-07:** Nova propriedade `context-aware.propagation.enabled`, padrão `true`. Com `false`, nenhum interceptor é instalado e a verificação de colisão não roda; o restante da feature 1 continua igual. Com `context-aware.enabled=false`, nada da propagação é registrado, seja qual for essa propriedade.
+- **RF-07:** Nova propriedade `context-aware.propagation.enabled`, padrão `true`. Com `false`, nenhum interceptor é instalado e a verificação de colisão do header (RF-06) não roda (a do RF-11 continua); o restante da feature 1 continua igual. Com `context-aware.enabled=false`, nada da propagação é registrado, seja qual for essa propriedade.
 - **RF-08:** O interceptor não emite logs, nem quando não acrescenta o header.
 - **RF-09:** Fornecer `samples/account-service` (serviço interno, `trust-inbound=true`) e fazer o endpoint do `samples/payment-service` chamar o `account-service` pelo `RestClient` do builder auto-configurado. Os dois exemplos usam Micrometer Tracing com o bridge OTel, sem exporter, e exibem `correlationId` e `traceId` no formato de log. O README mostra a chamada e as linhas dos dois serviços.
 - **RF-10:** `ExecutionContext.withCorrelationId` aplica ao ID a regra de formato do ADR-0005: até 128 caracteres de `[A-Za-z0-9._-]`, sem vazio e sem caractere de controle. Com `null`, lança `NullPointerException`; com valor fora da regra, `IllegalArgumentException`. A mensagem nomeia o motivo (vazio, caractere de controle, tamanho ou formato) sem repetir o valor recebido. O contexto não é criado, e nenhum escopo, log ou chamada de saída usa o valor.
+- **RF-11:** Com o starter habilitado numa aplicação web servlet, seja qual for `context-aware.propagation.enabled`, falhar na inicialização se o valor efetivo de `context-aware.correlation.mdc-key` (padrão `correlationId`, inclusive omitido) constar em `management.tracing.baggage.correlation.fields`, sem distinguir caixa e sem os espaços em volta. A mensagem nomeia `context-aware.correlation.mdc-key` e `management.tracing.baggage.correlation.fields`. A verificação lê a lista pelo `Binder`, sem depender das classes do Micrometer, e falha antes da primeira requisição, também com inicialização preguiçosa. Motivo, confirmado por experimento na revisão do ticket 09: o Micrometer grava no MDC, sob o nome do campo, o valor recebido no `baggage` W3C, e esse valor substitui o Correlation ID do starter nos logs sem passar pela política de confiança (ADR-0005). Basta `correlation.fields`; `remote-fields` não é necessário.
 
 ## Requisitos não funcionais
 
@@ -114,6 +116,7 @@ Na borda HTTP (seam 1), um destinatário HTTP local, independente do starter, re
 | CA-16 | Dados o `payment-service` (borda) e o `account-service` (interno), com o formato de log dos exemplos, quando se executa a chamada documentada no README, então a linha do endpoint do `payment-service` e a do `account-service` mostram o mesmo `correlationId`, igual ao header da resposta, e o mesmo `traceId` | Exemplo | 14, 27 | RF-09 |
 | CA-17 | Dados `trust-inbound=true`, a entrada `A` e um interceptor da aplicação registrado no builder injetado depois do customizador do starter, quando o endpoint faz uma chamada em que esse interceptor usa `set` para o header de correlação com `B`, então o destinatário recebe exatamente `B`. Na variante com `add`, o destinatário recebe dois valores, `A` e `B`, o comportamento documentado | 1 | 5, 23 | RF-02 |
 | CA-18 | Dados IDs válidos (`job-1`, um UUID, 128 caracteres permitidos), quando se monta o contexto pela API do core, então ele traz o ID. Dados `null`, `""`, `" "`, um valor com CR/LF ou tabulação, 129 caracteres e um valor com caractere fora do formato (por exemplo `pedido 123`), então a montagem falha com a exceção do RF-10, a mensagem nomeia o motivo e não contém o valor, e o contexto ativo na thread continua o anterior. No seam 1, um código que tenta abrir um escopo com CR/LF antes de uma chamada recebe a exceção, e nenhuma chamada chega ao destinatário | Core e 1 | 30 | RF-10 |
+| CA-19 | Dado um contexto servlet mínimo com o starter habilitado, quando o valor efetivo de `mdc-key` (o padrão omitido `correlationId` ou um configurado, como `fluxoId`) consta em `correlation.fields`, com a mesma grafia, só com caixa diferente ou com espaços em volta num valor indexado, então a inicialização falha e a mensagem nomeia `context-aware.correlation.mdc-key` e `management.tracing.baggage.correlation.fields`. O mesmo vale com `propagation.enabled=false`, sem o Micrometer Tracing no classpath, sem o `spring-boot-restclient` e com inicialização preguiçosa. Com `mdc-key` só em `remote-fields`, ou com um campo alheio em `correlation.fields`, o contexto inicia. Com `context-aware.enabled=false` ou fora de servlet, a colisão não impede a inicialização | Inicialização | 31 | RF-11 |
 
 ## Casos de erro
 
@@ -125,6 +128,7 @@ Na borda HTTP (seam 1), um destinatário HTTP local, independente do starter, re
 | Header gravado por interceptor da aplicação executado depois do do starter | `set` substitui o valor; `add` resulta em dois valores (responsabilidade da aplicação, documentado no README) |
 | Nome do header em `remote-fields` ou `correlation.fields` (sem distinguir caixa) | Nas mesmas condições do RF-01, a inicialização falha nomeando as duas propriedades |
 | Mesma colisão com `propagation.enabled=false` ou `enabled=false` | A aplicação inicia; a configuração de tracing é dela |
+| Chave do MDC (`mdc-key`) em `correlation.fields` (sem distinguir caixa) | Com o starter habilitado numa aplicação servlet, mesmo com `propagation.enabled=false`, a inicialização falha nomeando `context-aware.correlation.mdc-key` e `management.tracing.baggage.correlation.fields` (RF-11). Com `enabled=false`, a aplicação inicia |
 | Chave homônima no `baggage` W3C recebido | Limitação aceita (ADR-0009): o propagador do tracer a reenvia dentro de `baggage`; o header dedicado leva o ID dos logs |
 | Chamada por cliente fora do escopo (RF-01) | Sem propagação (limitação documentada) |
 | Escopo montado pela API do core com ID nulo, vazio, com caractere de controle, longo demais ou fora do formato | A montagem falha (RF-10), com mensagem que nomeia o motivo sem repetir o valor; nenhum header nem log usa o valor |
@@ -144,6 +148,7 @@ O `observability-core` muda só no RF-10: `context.api` passa a usar, pelo `api`
   - o interceptor implementa a tabela do ADR-0009 lendo `ExecutionContext.current()` pelo `api` do core;
   - a auto-configuração fica condicionada ao starter habilitado (mesma condição de `enabled` da feature 1), a `context-aware.propagation.enabled`, a aplicação web servlet e à presença do `RestClientCustomizer` do Boot (`spring-boot-restclient`);
   - a verificação de colisão lê `management.tracing.baggage.remote-fields` e `management.tracing.baggage.correlation.fields` pelo `Binder` do ambiente, sem depender das classes do Micrometer, e falha antes da primeira requisição.
+- `mdc` (starter): a verificação do RF-11 fica com a auto-configuração do MDC, condicionada só ao starter habilitado e à aplicação web servlet, como na feature 1, e não à propagação. Ela lê `management.tracing.baggage.correlation.fields` pelo `Binder` e falha num bean que não é preguiçoso, como a verificação do ticket 07.
 - **`propagation` (core) não é criado nesta feature.** **Decidido pelo mantenedor em 2026-12-06.** A tabela do §4 o prevê para a feature 2 com a interface `PropagationPolicy` ("decidir o que propagar"). Mas pela F2.1 e pelo ADR-0008 a feature 2 propaga só o Correlation ID, a todos os destinos, e não há o que decidir. Criar o componente agora seria abstração por antecipação (`CODING_STANDARDS.md` §2). Ele nasce na feature 3, com a `FieldPolicy` e a allowlist de destinos de identificadores de negócio. O ticket que criar `integration.restclient` atualiza a linha de `propagation` no §4 para a feature 3.
 - `autoconfigure` (starter): o record de propriedades ganha o grupo `propagation` com `enabled`.
 
@@ -166,7 +171,7 @@ O `observability-core` muda só no RF-10: `context.api` passa a usar, pelo `api`
 - Os dois declaram `micrometer-tracing-bridge-otel` e `spring-boot-micrometer-tracing-opentelemetry` (ADR-0007), com amostragem 1.0 e sem exporter. O formato de log mostra `correlationId` e `traceId`.
 
 **Documentação:**
-- README: propagação de saída, a exigência do `spring-boot-starter-restclient`, clientes cobertos e não cobertos, o uso de `set` (e não `add`) para o header de correlação em interceptor próprio, falha por colisão, `propagation.enabled`, a consequência de `trust-inbound=true` para terceiros (ADR-0008), a limitação do baggage W3C (ADR-0009) e o alerta da F2.12 (com a propagação desligada, um campo listado pela aplicação em `remote-fields` volta a propagar o valor recebido sem validação).
+- README: propagação de saída, a exigência do `spring-boot-starter-restclient`, clientes cobertos e não cobertos, o uso de `set` (e não `add`) para o header de correlação em interceptor próprio, falha por colisão, a falha por `mdc-key` em `correlation.fields`, que vale também com a propagação desligada (RF-11), `propagation.enabled`, a consequência de `trust-inbound=true` para terceiros (ADR-0008), a limitação do baggage W3C (ADR-0009) e o alerta da F2.12 (com a propagação desligada, um campo listado pela aplicação em `remote-fields` volta a propagar o valor recebido sem validação).
 - `docs/architecture.md`: §4 conforme a decisão sobre `propagation`; §5 com o fluxo de saída.
 
 ## Testing Decisions
