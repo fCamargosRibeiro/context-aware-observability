@@ -1,3 +1,4 @@
+io.github.fcamargosribeiro.observability.autoconfigure.ContextAwarePropertiesAutoConfiguration
 io.github.fcamargosribeiro.observability.mdc.MdcAutoConfiguration
 io.github.fcamargosribeiro.observability.integration.webmvc.WebMvcCorrelationAutoConfiguration
 io.github.fcamargosribeiro.observability.integration.restclient.RestClientCorrelationAutoConfiguration

@@ -4,8 +4,12 @@ import io.github.fcamargosribeiro.observability.security.api.FieldPolicy;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
+import java.util.Arrays;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Propriedades {@code context-aware.*}: contrato público de configuração do starter.
@@ -15,13 +19,77 @@ import java.util.Set;
  * @param propagation Configuração da propagação de saída do Correlation ID.
  * @param fields      Campos de contexto, pelo nome em kebab-case minúsculo, que é também a chave no MDC. Campo não
  *                    declarado não é extraído.
+ * @param security    Segredos usados pelas políticas de campo.
  */
 @ConfigurationProperties("context-aware")
 public record ContextAwareProperties(
         @DefaultValue("true") boolean enabled,
         @DefaultValue Correlation correlation,
         @DefaultValue Propagation propagation,
-        @DefaultValue Map<String, Field> fields) {
+        @DefaultValue Map<String, Field> fields,
+        @DefaultValue Security security) {
+
+    /**
+     * @param hmac Chave da política HMAC.
+     */
+    public record Security(@DefaultValue Hmac hmac) {
+    }
+
+    /**
+     * @param key Chave da política HMAC, em Base64 padrão, com pelo menos 32 bytes decodificados (ex.: openssl rand
+     *            -base64 32). Exigida quando algum campo usa HMAC. Deve vir do ambiente (variável, Secret, Vault), nunca
+     *            de arquivo versionado.
+     */
+    public record Hmac(String key) {
+
+        /** Nunca mostra a chave (RF-13 da SPEC-003). */
+        @Override
+        public String toString() {
+            return "Hmac[key=" + (key == null ? "absent" : "****") + "]";
+        }
+    }
+
+    /** RF-02 da SPEC-003: kebab-case minúsculo, começando por letra; o mesmo nome é a chave no MDC. */
+    private static final Pattern FIELD_NAME = Pattern.compile("[a-z][a-z0-9-]*");
+
+    /** Credenciais e tracing (F3.10): nunca viram campo. O header de correlação efetivo entra na verificação. */
+    private static final Set<String> FORBIDDEN_FIELD_HEADERS =
+            Set.of("authorization", "proxy-authorization", "cookie", "traceparent", "tracestate", "baggage");
+
+    private static final String ACCEPTED_POLICIES = Arrays.stream(FieldPolicy.values())
+            .map(FieldPolicy::name)
+            .collect(Collectors.joining(", "));
+
+    /** Falha na inicialização, nomeando a propriedade, em vez de falhar em silêncio nas requisições (RF-12). */
+    public ContextAwareProperties {
+        fields.forEach((name, field) -> validateField(name, field, correlation.header()));
+    }
+
+    private static void validateField(String name, Field field, String correlationHeader) {
+        String property = "context-aware.fields." + name;
+        if (!FIELD_NAME.matcher(name).matches()) {
+            throw new IllegalArgumentException(property
+                    + ": the field name must be lowercase kebab-case, starting with a letter (e.g. end-to-end-id)");
+        }
+        // Inclui a entrada vazia no YAML (context-aware.fields.foo:), que o binder entrega sem header nem política.
+        if (field.policy() == null) {
+            throw new IllegalArgumentException(property + ".policy must be set; the accepted policies are "
+                    + ACCEPTED_POLICIES);
+        }
+        String header = field.header();
+        if (header == null) {
+            return;
+        }
+        if (header.isBlank() || !Correlation.isHttpToken(header)) {
+            throw new IllegalArgumentException(
+                    property + ".header must be a valid HTTP header name (RFC 9110 token)");
+        }
+        String lowercaseHeader = header.toLowerCase(Locale.ROOT);
+        if (FORBIDDEN_FIELD_HEADERS.contains(lowercaseHeader) || header.equalsIgnoreCase(correlationHeader)) {
+            throw new IllegalArgumentException(property + ".header must not be " + header
+                    + ": credentials, the correlation header and the tracing headers never become fields");
+        }
+    }
 
     /**
      * @param header Header HTTP de onde o valor do campo é lido. Sem header, o campo vem do body, por

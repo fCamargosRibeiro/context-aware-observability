@@ -23,6 +23,7 @@
   - campos de header como valores declarados pelo cliente;
   - os campos do body ausentes antes da leitura do body;
   - as falhas de inicialização;
+  - que um campo é declarado no arquivo de configuração e que a variável de ambiente só o sobrepõe, com o comportamento verificado de uma variável para um campo que não está no arquivo (achado 5 da revisão do ticket 04);
   - o alerta para não anotar segredos;
   - as limitações: variável de caminho, query string, records aninhados, coleções, formulário e multipart, e valores fora de `[A-Za-z0-9._-]` com `ALLOW` e `MASK`, para os quais se recomenda `HMAC`.
 - **`docs/architecture.md`:**

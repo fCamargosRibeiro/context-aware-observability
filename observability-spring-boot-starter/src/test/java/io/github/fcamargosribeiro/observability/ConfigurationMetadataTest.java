@@ -21,9 +21,9 @@ class ConfigurationMetadataTest {
 
     private static final String METADATA = "META-INF/spring-configuration-metadata.json";
 
-    // CA-23 da SPEC-001; CA-14 da SPEC-002
+    // CA-23 da SPEC-001; CA-14 da SPEC-002; CA-20 da SPEC-003
     @Test
-    void givenStarterJar_whenMetadataIsRead_thenTheSixPropertiesMatchTheContract() throws Exception {
+    void givenStarterJar_whenMetadataIsRead_thenThePropertiesMatchTheContract() throws Exception {
         // given
         String starterJar = System.getProperty("starter.jar");
         assertThat(starterJar)
@@ -42,14 +42,19 @@ class ConfigurationMetadataTest {
                 "context-aware.correlation.return-in-response",
                 "context-aware.correlation.trust-inbound",
                 "context-aware.propagation.enabled",
-                // Ticket 03 da feature 3; tipo e descrição verificados pelo CA-20 da SPEC-003, no ticket 04.
-                "context-aware.fields");
+                // CA-20 da SPEC-003
+                "context-aware.fields",
+                "context-aware.security.hmac.key");
         assertProperty(properties.get("context-aware.enabled"), "java.lang.Boolean", true);
         assertProperty(properties.get("context-aware.correlation.header"), "java.lang.String", "X-Correlation-Id");
         assertProperty(properties.get("context-aware.correlation.mdc-key"), "java.lang.String", "correlationId");
         assertProperty(properties.get("context-aware.correlation.return-in-response"), "java.lang.Boolean", true);
         assertProperty(properties.get("context-aware.correlation.trust-inbound"), "java.lang.Boolean", false);
         assertProperty(properties.get("context-aware.propagation.enabled"), "java.lang.Boolean", true);
+        assertProperty(properties.get("context-aware.fields"),
+                "java.util.Map<java.lang.String,io.github.fcamargosribeiro.observability.autoconfigure.api.ContextAwareProperties$Field>",
+                null);
+        assertProperty(properties.get("context-aware.security.hmac.key"), "java.lang.String", null);
     }
 
     private static void assertProperty(ConfigurationMetadataProperty property, String type, Object defaultValue) {
