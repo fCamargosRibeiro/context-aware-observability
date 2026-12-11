@@ -8,7 +8,7 @@ As políticas de campo são `ALLOW`, `MASK`, `HMAC` e `DROP`. Não existe `HASH`
 
 **Por quê:** hash simples de dado de baixa entropia (CPF, conta) é revertido por força bruta. Oferecer essa opção na API seria uma armadilha. O `HMAC` usa uma chave fornecida pela aplicação, que nunca fica em arquivo versionado.
 
-**Forma concreta das políticas** (acréscimo de 2026-12-10, **proposto**, a partir do grilling da feature 3; decisões F3.6 a F3.9 e F3.17 em `.scratch/feature-3-extracao-contexto/grilling.md`):
+**Forma concreta das políticas** (acréscimo de 2026-12-10, **aceito em 2026-12-11**, a partir do grilling da feature 3; decisões F3.6 a F3.9 e F3.17 em `.scratch/feature-3-extracao-contexto/grilling.md`):
 
 - **`ALLOW`:** o valor como chegou, depois da validação de formato.
 - **`MASK`:** `***` seguido dos 4 últimos caracteres (ex.: `***8901`), ou só `***` quando o valor tem menos de 8 caracteres. O tamanho original não é preservado, porque também revela o tipo do dado. Uma máscara configurável por campo fica para quando houver caso concreto.

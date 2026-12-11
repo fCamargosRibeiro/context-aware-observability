@@ -1,11 +1,12 @@
+Approved: 2026-12-11
 Status: ready-for-agent
 
 # SPEC-003: Extração segura de identificadores de negócio para os logs
 
 - **ID:** SPEC-003
 - **Feature:** 3, primeira parte (`docs/architecture.md` §8). A propagação desses identificadores é a SPEC-004 (F3.1).
-- **Status da spec:** aguardando aprovação do mantenedor.
-- **ADRs relacionados:** ADR-0001, ADR-0003, ADR-0004 (acréscimo proposto em 2026-12-10), ADR-0005, ADR-0006, ADR-0009, ADR-0010, ADR-0011 (proposto)
+- **Status da spec:** aprovada pelo mantenedor em 2026-12-11.
+- **ADRs relacionados:** ADR-0001, ADR-0003, ADR-0004 (acréscimo de 2026-12-10, aceito em 2026-12-11), ADR-0005, ADR-0006, ADR-0009, ADR-0010, ADR-0011 (aceito em 2026-12-11)
 - **Decisões de base:** `grilling.md` desta pasta (F3.1 a F3.24 e as premissas confirmadas)
 - **Depende de:** SPEC-001 e SPEC-002 (concluídas)
 
@@ -147,7 +148,7 @@ No seam 1, um evento "antes do body" é emitido pela aplicação de teste depois
 | CA-04 | Dado um contexto com Correlation ID, quando se acrescentam campos protegidos e se abrem escopos aninhados pela API do core, então `field` e `fields` devolvem os valores do escopo ativo, o Correlation ID é mantido, o escopo externo volta ao fechar (inclusive com exceção), e `fields()` é imutável. Um nome fora do kebab-case é recusado, e a mensagem não contém o nome nem o valor | 2 | 15 | RF-05, RF-06 |
 | CA-05 | Dado um record com componentes anotados de cada tipo aceito (`String`, `int`, `Long`, `BigInteger`, `UUID`, `enum`), um componente `null`, um de tipo não suportado (`BigDecimal`), um record aninhado anotado, dois componentes com o mesmo nome e componentes apontando para um campo de header e para um nome não declarado, quando a extração do core lê o record, então devolve o texto canônico de cada tipo aceito, trata o `null` como ausente, ignora o aninhado e informa cada outra situação com o motivo, sem valor | 2 | 32, 33 | RF-08, RF-09 |
 | CA-06 | Dados um campo de header `ALLOW` e `trust-inbound=false`, quando a requisição traz o header, então o evento "antes do body" e o evento do endpoint trazem o campo com o valor recebido, e a leitura pela API do core devolve o mesmo valor | 1 | 3, 5, 34 | RF-07, RF-10 |
-| CA-07 | Dados campos de body `ALLOW`, `MASK` e `HMAC` e um componente sem anotação, quando a requisição traz o body, então o evento "antes do body" não traz nenhum campo do body; o evento do endpoint traz o valor `ALLOW`, a máscara e o código de referência; o componente sem anotação não aparece; e nenhum evento capturado contém o valor original dos campos `MASK` e `HMAC` | 1 | 4, 6, 9, 10, 14 | RF-04, RF-05, RF-08, RF-10 |
+| CA-07 | Dados campos de body `ALLOW`, `MASK` e `HMAC`, um componente sem anotação e um campo de header `HMAC`, quando a requisição traz o body e o header, então o evento "antes do body" traz o código de referência do campo de header e nenhum campo do body; o evento do endpoint traz o valor `ALLOW`, a máscara e os códigos de referência; o componente sem anotação não aparece; e nenhum evento capturado contém o valor original dos campos `MASK` e `HMAC` | 1 | 3, 4, 5, 6, 9, 10, 14 | RF-04, RF-05, RF-07, RF-08, RF-10 |
 | CA-08 | Dados valores inválidos (um header `ALLOW` com espaço interno, o mesmo header em duas linhas, o mesmo header com dois valores separados por vírgula, um campo de body com 129 caracteres e um com CR/LF), quando a requisição chega, então cada campo é omitido; o starter emite exatamente um evento DEBUG por campo omitido, com o nome do campo, o motivo e o Correlation ID da requisição; nenhum evento contém o valor recebido; e a resposta é a do endpoint. Um header vazio, um componente `null` e um campo `DROP` não geram evento | 1 | 17, 18, 19 | RF-03, RF-09, RNF-04 |
 | CA-09 | Dados um `@ContextField` que aponta para um campo de header, um que aponta para um nome não declarado, dois componentes com o mesmo nome e um componente `BigDecimal` anotado, quando a requisição chega, então nenhum deles entra no contexto, cada situação gera exatamente um DEBUG com o nome do componente e o motivo, sem valor, e a requisição termina normalmente | 1 | 7, 32, 33 | RF-01, RF-08, RF-09 |
 | CA-10 | Dadas uma requisição com campos de header e de body e, em seguida, outra sem nenhum, num executor de 1 thread, e um valor preexistente no MDC sob a chave de um campo declarado, então a segunda requisição não traz nenhum campo da primeira, e o valor preexistente volta ao MDC depois de cada requisição, inclusive quando o endpoint lança exceção tratada e não tratada | 1 | 29 | RF-08, RF-10 |
@@ -237,7 +238,7 @@ As seis propriedades da SPEC-002 não mudam.
   - §5: o fluxo da feature 3;
   - §9: decisão 2 (prefixo encerrado pela F3.11) e decisão 7 (Base64 da F3.17).
 - **`GLOSSARY.md`:** "Campo de contexto" e "Valor protegido", se a revisão confirmar que os termos são novos.
-- **ADRs:** ADR-0011 e o acréscimo ao ADR-0004, propostos com esta spec.
+- **ADRs:** ADR-0011 e o acréscimo ao ADR-0004, propostos com esta spec e aceitos em 2026-12-11.
 
 ## Testing Decisions
 

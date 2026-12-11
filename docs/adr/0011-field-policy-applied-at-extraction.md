@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # A política de campo é aplicada na extração, e o contexto só guarda valores protegidos
