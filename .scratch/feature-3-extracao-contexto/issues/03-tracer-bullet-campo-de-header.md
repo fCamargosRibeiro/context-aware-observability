@@ -13,7 +13,7 @@ Sem nenhum campo declarado, as suítes das SPECs 001 e 002 continuam passando se
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] CA-06: com um campo de header `ALLOW` e `trust-inbound=false`, o evento "antes do body" e o evento do endpoint trazem o campo com o valor recebido, e a leitura pela API do core devolve o mesmo valor
 - [x] CA-19 (header): com campos de header e uma chamada de saída pelo `RestClient` do builder auto-configurado, o destinatário recebe só o header de correlação, e nenhum header da resposta nem da chamada de saída contém valor de campo

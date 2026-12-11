@@ -14,7 +14,7 @@ Seam 2 (unitário no core), como `ExecutionContextTest`.
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] CA-04: com campos protegidos e escopos aninhados abertos pela API do core, `field` e `fields` devolvem os valores do escopo ativo, o Correlation ID é mantido, o escopo externo volta ao fechar (inclusive com exceção) e `fields()` é imutável; um nome fora do kebab-case é recusado, e a mensagem não contém o nome nem o valor
 - [x] Suíte de arquitetura verde (`context` → `security.api` sem ciclo)

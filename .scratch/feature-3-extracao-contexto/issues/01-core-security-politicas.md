@@ -22,7 +22,7 @@ Seam 2 (unitário no core). O código HMAC de referência é calculado fora da b
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] CA-01: `ALLOW` devolve o valor; `MASK` devolve `***` mais os 4 últimos caracteres com 8 ou mais caracteres e `***` com 7 ou menos (limites de 7 e 8 testados); `HMAC` devolve exatamente o código de referência, com 32 caracteres hexadecimais minúsculos; `DROP` não produz valor; o mesmo valor gera o mesmo código com a mesma chave e códigos diferentes com chaves diferentes
 - [x] CA-02: para `ALLOW` e `MASK`, espaço interno, `@`, 129 caracteres, CR/LF e tabulação são recusados; para `HMAC`, `a b@c.com` e 256 caracteres são aceitos, e 257 caracteres, CR/LF e tabulação são recusados; cada recusa nomeia o motivo, não produz valor e não contém o valor recebido; vazio e só espaços contam como ausentes
