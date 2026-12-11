@@ -54,7 +54,7 @@ Pacote base: `io.github.fcamargosribeiro.observability`. **Cada linha é um paco
 
 | Componente (pacote) | Módulo | Responsabilidade | Interface pública (`api`) | Feature |
 |---|---|---|---|---|
-| `context` | core | Contexto de execução, `ContextScope` com restauração do anterior (ADR-0010), listeners de ativação por escopo, armazenamento pronto para `ThreadLocalAccessor`; valida o Correlation ID pelo `api` de `correlation` (feature 2) | `ExecutionContext`, `ContextScope`, `ContextActivationListener` | 1 |
+| `context` | core | Contexto de execução, `ContextScope` com restauração do anterior (ADR-0010), listeners de ativação por escopo, armazenamento pronto para `ThreadLocalAccessor`; valida o Correlation ID pelo `api` de `correlation` (feature 2); carrega os campos de negócio já protegidos (`withField`, `field`, `fields`), aceitos só como `ProtectedValue` do `api` de `security` (feature 3, ADR-0011) | `ExecutionContext`, `ContextScope`, `ContextActivationListener` | 1 e 3 |
 | `correlation` | core | Resolver, validar ou gerar o Correlation ID (política do ADR-0005); a regra de formato é usada também por `context` | `CorrelationIdResolver`, `CorrelationIdResolution`, `CorrelationIdFormat` (feature 2) | 1 |
 | `mdc` | starter | Projetar as chaves próprias do contexto no SLF4J MDC, sem `clear()`, como `ContextActivationListener` exposto por auto-configuração | — (interno) | 1 |
 | `integration.webmvc` | starter | Filtro de entrada (abre o escopo, resolve o ID, devolve o header) e `RequestBodyAdvice` | — (interno) | 1 e 3 |

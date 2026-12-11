@@ -3,6 +3,10 @@ package io.github.fcamargosribeiro.observability.context;
 import io.github.fcamargosribeiro.observability.context.api.ContextActivationListener;
 import io.github.fcamargosribeiro.observability.context.api.ContextScope;
 import io.github.fcamargosribeiro.observability.context.api.ExecutionContext;
+import io.github.fcamargosribeiro.observability.security.api.FieldPolicy;
+import io.github.fcamargosribeiro.observability.security.api.FieldProtection;
+import io.github.fcamargosribeiro.observability.security.api.FieldProtector;
+import io.github.fcamargosribeiro.observability.security.api.ProtectedValue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -10,6 +14,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -327,5 +332,113 @@ class ExecutionContextTest {
 
     static Stream<String> validCorrelationIds() {
         return Stream.of("job-1", "3f2b8c1e-9d4a-4e7b-a1c2-5d6e7f8a9b0c", "aZ0._-".repeat(21) + "ab");
+    }
+
+    // CA-04 da SPEC-003: um campo protegido entra no contexto e o Correlation ID é mantido, nos dois sentidos
+    @Test
+    void givenContextWithCorrelationId_whenProtectedFieldIsAdded_thenFieldIsReadAndCorrelationIdIsKept() {
+        // given
+        var withId = ExecutionContext.empty().withCorrelationId("A");
+
+        // when
+        var withField = withId.withField("end-to-end-id", allowed("E2E-1"));
+        var withNewId = withField.withCorrelationId("B");
+
+        // then
+        assertThat(withField.field("end-to-end-id")).contains("E2E-1");
+        assertThat(withField.correlationId()).contains("A");
+        assertThat(withNewId.field("end-to-end-id")).contains("E2E-1");
+        assertThat(withNewId.correlationId()).contains("B");
+        assertThat(withId.field("end-to-end-id")).isEmpty();
+    }
+
+    // CA-04 da SPEC-003: os campos acompanham o escopo ativo, e o externo volta ao fechar, inclusive com exceção
+    @ParameterizedTest(name = "exceção dentro do escopo aninhado: {0}")
+    @ValueSource(booleans = {false, true})
+    void givenOuterScopeWithAField_whenNestedScopeAddsAnotherAndCloses_thenFieldsFollowTheActiveScope(
+            boolean failInsideNested) {
+        // given
+        var outer = ExecutionContext.empty().withCorrelationId("A").withField("channel-id", allowed("mobile"));
+        Map<String, String> inside = null;
+        Map<String, String> afterNested;
+
+        // when
+        try (ContextScope outerScope = outer.open()) {
+            try (ContextScope nested = ExecutionContext.current().withField("end-to-end-id", allowed("E2E-1")).open()) {
+                inside = ExecutionContext.current().fields();
+                if (failInsideNested) {
+                    throw new IllegalStateException("falha planejada");
+                }
+            } catch (IllegalStateException expected) {
+                // capturada fora do escopo aninhado, que já fechou
+            }
+            afterNested = ExecutionContext.current().fields();
+        }
+
+        // then
+        assertThat(inside).containsExactlyInAnyOrderEntriesOf(
+                Map.of("channel-id", "mobile", "end-to-end-id", "E2E-1"));
+        assertThat(afterNested).containsExactlyEntriesOf(Map.of("channel-id", "mobile"));
+        assertThat(ExecutionContext.current().fields()).isEmpty();
+    }
+
+    // CA-04 da SPEC-003: o mapa de campos não pode ser alterado por quem o lê
+    @Test
+    void givenContextWithAField_whenFieldsMapIsModified_thenItIsRejected() {
+        // given
+        Map<String, String> fields = ExecutionContext.empty().withField("channel-id", allowed("mobile")).fields();
+
+        // when / then
+        assertThatThrownBy(() -> fields.put("channel-id", "forjado"))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    // CA-04 da SPEC-003: um nome fora do kebab-case (RF-02) é recusado, sem o nome nem o valor na mensagem
+    @ParameterizedTest(name = "\"{0}\"")
+    @ValueSource(strings = {"endToEndId", "1-campo", "end_to_end", "-campo", "campo x", ""})
+    void givenNameOutsideKebabCase_whenFieldIsAdded_thenItIsRejectedWithoutTheNameNorTheValue(String name) {
+        // given
+        var context = ExecutionContext.empty();
+        ProtectedValue value = allowed("E2E-SECRETO-1");
+
+        // when / then
+        assertThatThrownBy(() -> context.withField(name, value))
+                .isInstanceOf(IllegalArgumentException.class)
+                .satisfies(thrown -> {
+                    assertThat(thrown.getMessage()).doesNotContain("E2E-SECRETO-1");
+                    if (!name.isEmpty()) {
+                        assertThat(thrown.getMessage()).doesNotContain(name);
+                    }
+                });
+    }
+
+    // Nome nulo na leitura é erro de uso, com o mesmo contrato do withField
+    @Test
+    void givenNullName_whenFieldIsRead_thenItThrowsNullPointerExceptionNamingTheArgument() {
+        // given
+        var context = ExecutionContext.empty().withField("channel-id", allowed("mobile"));
+        String nullName = null;
+
+        // when / then
+        assertThatThrownBy(() -> context.field(nullName))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("name");
+    }
+
+    // RF-02: kebab-case minúsculo, começando por letra
+    @ParameterizedTest(name = "\"{0}\"")
+    @ValueSource(strings = {"a", "end-to-end-id", "pix-key-2", "channel-id"})
+    void givenKebabCaseName_whenFieldIsAdded_thenItIsAccepted(String name) {
+        // given / when
+        var context = ExecutionContext.empty().withField(name, allowed("valor-1"));
+
+        // then
+        assertThat(context.field(name)).contains("valor-1");
+    }
+
+    /** Um valor protegido pelo único caminho do `api`: a aplicação de uma política (ADR-0011). */
+    private static ProtectedValue allowed(String value) {
+        FieldProtection protection = FieldProtector.withoutHmacKey().protect(FieldPolicy.ALLOW, value);
+        return ((FieldProtection.Protected) protection).value();
     }
 }

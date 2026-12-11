@@ -2,9 +2,13 @@ package io.github.fcamargosribeiro.observability.context.api;
 
 import io.github.fcamargosribeiro.observability.correlation.api.CorrelationIdFormat;
 import io.github.fcamargosribeiro.observability.correlation.api.CorrelationIdResolution.RejectionReason;
+import io.github.fcamargosribeiro.observability.security.api.ProtectedValue;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * Contexto de execução: os valores que a biblioteca associa à unidade de trabalho em andamento.
@@ -12,12 +16,19 @@ import java.util.Optional;
  */
 public final class ExecutionContext {
 
-    private static final ExecutionContext EMPTY = new ExecutionContext(null);
+    /** RF-02 da SPEC-003: kebab-case minúsculo, começando por letra. */
+    private static final Pattern FIELD_NAME = Pattern.compile("[a-z][a-z0-9-]*");
+
+    private static final ExecutionContext EMPTY = new ExecutionContext(null, Map.of());
 
     private final String correlationId;
 
-    private ExecutionContext(String correlationId) {
+    /** Campos de negócio já protegidos pela política (ADR-0011), pelo nome. */
+    private final Map<String, String> fields;
+
+    private ExecutionContext(String correlationId, Map<String, String> fields) {
         this.correlationId = correlationId;
+        this.fields = fields;
     }
 
     public static ExecutionContext empty() {
@@ -47,7 +58,7 @@ public final class ExecutionContext {
         CorrelationIdFormat.violationOf(correlationId).ifPresent(reason -> {
             throw new IllegalArgumentException(messageFor(reason));
         });
-        return new ExecutionContext(correlationId);
+        return new ExecutionContext(correlationId, fields);
     }
 
     private static String messageFor(RejectionReason reason) {
@@ -61,6 +72,40 @@ public final class ExecutionContext {
 
     public Optional<String> correlationId() {
         return Optional.ofNullable(correlationId);
+    }
+
+    /**
+     * Um contexto com o campo acrescentado, ou substituído se já existir, mantendo o Correlation ID e os demais
+     * campos. Só aceita um valor que já passou pela política do campo (ADR-0011).
+     *
+     * @throws NullPointerException     se o nome ou o valor for nulo
+     * @throws IllegalArgumentException se o nome sair do kebab-case minúsculo (RF-02 da SPEC-003); a mensagem não
+     *                                  traz o nome nem o valor
+     */
+    public ExecutionContext withField(String name, ProtectedValue value) {
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(value, "value");
+        if (!FIELD_NAME.matcher(name).matches()) {
+            throw new IllegalArgumentException("field name must be lowercase kebab-case, starting with a letter");
+        }
+        Map<String, String> withField = new HashMap<>(fields);
+        withField.put(name, value.value());
+        return new ExecutionContext(correlationId, Map.copyOf(withField));
+    }
+
+    /** Os campos deste contexto, pelo nome, com os valores já protegidos. O mapa é imutável. */
+    public Map<String, String> fields() {
+        return fields;
+    }
+
+    /**
+     * O valor protegido do campo neste contexto, se houver.
+     *
+     * @throws NullPointerException se o nome for nulo
+     */
+    public Optional<String> field(String name) {
+        Objects.requireNonNull(name, "name");
+        return Optional.ofNullable(fields.get(name));
     }
 
     /**
