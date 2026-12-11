@@ -18,6 +18,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
@@ -32,6 +33,9 @@ import java.util.Map;
 class CorrelationFilter extends OncePerRequestFilter {
 
     private static final String RESOLVED_ID_ATTRIBUTE = CorrelationFilter.class.getName() + ".RESOLVED_ID";
+
+    /** Motivo do DEBUG de um header de campo repetido; os demais vêm de {@code FieldRejectionReason}. */
+    private static final String REPEATED = "REPEATED";
 
     private static final Logger LOG = LoggerFactory.getLogger(CorrelationFilter.class);
 
@@ -84,11 +88,15 @@ class CorrelationFilter extends OncePerRequestFilter {
         request.setAttribute(RESOLVED_ID_ATTRIBUTE, resolution.correlationId());
         String correlationId = resolution.correlationId();
 
-        ExecutionContext context = withHeaderFields(ExecutionContext.empty().withCorrelationId(correlationId), request);
+        List<OmittedField> omitted = new ArrayList<>();
+        ExecutionContext context =
+                withHeaderFields(ExecutionContext.empty().withCorrelationId(correlationId), request, omitted);
         try (ContextScope scope = context.open(projection)) {
-            // Depois da projeção no MDC, para o diagnóstico sair com o novo ID. Nunca registra o valor recebido.
+            // Depois da projeção no MDC, para os diagnósticos saírem com o novo ID. Nunca registram o valor recebido.
             resolution.rejectionReason().ifPresent(reason ->
                     LOG.debug("Inbound correlation ID rejected ({}); a new one was generated", reason));
+            omitted.forEach(field ->
+                    LOG.debug("Context field {} omitted ({})", field.name(), field.reason()));
             if (returnInResponse) {
                 response.setHeader(header, correlationId);
             }
@@ -100,22 +108,48 @@ class CorrelationFilter extends OncePerRequestFilter {
      * Acrescenta os campos de header declarados, já protegidos pela política (ADR-0011). Independe de
      * {@code trust-inbound}, que vale só para o Correlation ID (F3.24).
      */
-    private ExecutionContext withHeaderFields(ExecutionContext context, HttpServletRequest request) {
+    private ExecutionContext withHeaderFields(ExecutionContext context, HttpServletRequest request,
+                                              List<OmittedField> omitted) {
         ExecutionContext withFields = context;
         for (Map.Entry<String, HeaderField> field : headerFields.entrySet()) {
-            String received = request.getHeader(field.getValue().header());
-            if (received != null
-                    && protector.protect(field.getValue().policy(), received)
-                    instanceof FieldProtection.Protected(var value)) {
-                withFields = withFields.withField(field.getKey(), value);
+            // DROP: o campo não é extraído nem diagnosticado, nem com o header repetido (RF-04, F3.9).
+            if (field.getValue().policy() == FieldPolicy.DROP) {
+                continue;
+            }
+            String name = field.getKey();
+            List<String> received = valuesOf(request, field.getValue().header());
+            if (received.isEmpty()) {
+                continue;
+            }
+            // Como no ADR-0005: mais de uma linha, ou uma linha com vírgula (linhas que um intermediário juntou,
+            // RFC 9110 §5.3), é header repetido, verificado antes do conteúdo (RF-03).
+            String first = received.getFirst();
+            if (received.size() > 1 || first.indexOf(',') >= 0) {
+                omitted.add(new OmittedField(name, REPEATED));
+                continue;
+            }
+            switch (protector.protect(field.getValue().policy(), first)) {
+                case FieldProtection.Protected(var value) -> withFields = withFields.withField(name, value);
+                case FieldProtection.Rejected(var reason) -> omitted.add(new OmittedField(name, reason.name()));
+                case FieldProtection.Absent() -> {
+                    // Vazio ou só espaços: nada a registrar nem a diagnosticar.
+                }
             }
         }
         return withFields;
     }
 
+    /** Um campo omitido e o motivo, para o DEBUG (RF-09). Nunca guarda o valor recebido. */
+    private record OmittedField(String name, String reason) {
+    }
+
     /** A Servlet API permite {@code getHeaders} devolver {@code null} quando o contêiner nega acesso aos headers. */
     private List<String> receivedValues(HttpServletRequest request) {
-        Enumeration<String> values = request.getHeaders(header);
+        return valuesOf(request, header);
+    }
+
+    private static List<String> valuesOf(HttpServletRequest request, String headerName) {
+        Enumeration<String> values = request.getHeaders(headerName);
         return values == null ? List.of() : Collections.list(values);
     }
 }
