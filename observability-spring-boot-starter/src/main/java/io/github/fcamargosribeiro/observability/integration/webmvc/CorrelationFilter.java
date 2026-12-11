@@ -5,6 +5,9 @@ import io.github.fcamargosribeiro.observability.context.api.ContextScope;
 import io.github.fcamargosribeiro.observability.context.api.ExecutionContext;
 import io.github.fcamargosribeiro.observability.correlation.api.CorrelationIdResolution;
 import io.github.fcamargosribeiro.observability.correlation.api.CorrelationIdResolver;
+import io.github.fcamargosribeiro.observability.security.api.FieldPolicy;
+import io.github.fcamargosribeiro.observability.security.api.FieldProtection;
+import io.github.fcamargosribeiro.observability.security.api.FieldProtector;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -18,6 +21,7 @@ import java.io.IOException;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Filtro de entrada: resolve o Correlation ID, abre o escopo de contexto com o listener de projeção (o adaptador
@@ -36,14 +40,23 @@ class CorrelationFilter extends OncePerRequestFilter {
     private final String header;
     private final boolean returnInResponse;
     private final boolean trustInbound;
+    private final Map<String, HeaderField> headerFields;
+    private final FieldProtector protector;
 
     CorrelationFilter(CorrelationIdResolver resolver, ContextActivationListener projection, String header,
-                      boolean returnInResponse, boolean trustInbound) {
+                      boolean returnInResponse, boolean trustInbound, Map<String, HeaderField> headerFields,
+                      FieldProtector protector) {
         this.resolver = resolver;
         this.projection = projection;
         this.header = header;
         this.returnInResponse = returnInResponse;
         this.trustInbound = trustInbound;
+        this.headerFields = Map.copyOf(headerFields);
+        this.protector = protector;
+    }
+
+    /** Um campo de contexto lido de um header: o nome do header e a política do campo. */
+    record HeaderField(String header, FieldPolicy policy) {
     }
 
     /** Atende também o encaminhamento do contêiner para a página de erro (CA-25). */
@@ -71,7 +84,8 @@ class CorrelationFilter extends OncePerRequestFilter {
         request.setAttribute(RESOLVED_ID_ATTRIBUTE, resolution.correlationId());
         String correlationId = resolution.correlationId();
 
-        try (ContextScope scope = ExecutionContext.empty().withCorrelationId(correlationId).open(projection)) {
+        ExecutionContext context = withHeaderFields(ExecutionContext.empty().withCorrelationId(correlationId), request);
+        try (ContextScope scope = context.open(projection)) {
             // Depois da projeção no MDC, para o diagnóstico sair com o novo ID. Nunca registra o valor recebido.
             resolution.rejectionReason().ifPresent(reason ->
                     LOG.debug("Inbound correlation ID rejected ({}); a new one was generated", reason));
@@ -80,6 +94,23 @@ class CorrelationFilter extends OncePerRequestFilter {
             }
             chain.doFilter(request, response);
         }
+    }
+
+    /**
+     * Acrescenta os campos de header declarados, já protegidos pela política (ADR-0011). Independe de
+     * {@code trust-inbound}, que vale só para o Correlation ID (F3.24).
+     */
+    private ExecutionContext withHeaderFields(ExecutionContext context, HttpServletRequest request) {
+        ExecutionContext withFields = context;
+        for (Map.Entry<String, HeaderField> field : headerFields.entrySet()) {
+            String received = request.getHeader(field.getValue().header());
+            if (received != null
+                    && protector.protect(field.getValue().policy(), received)
+                    instanceof FieldProtection.Protected(var value)) {
+                withFields = withFields.withField(field.getKey(), value);
+            }
+        }
+        return withFields;
     }
 
     /** A Servlet API permite {@code getHeaders} devolver {@code null} quando o contêiner nega acesso aos headers. */

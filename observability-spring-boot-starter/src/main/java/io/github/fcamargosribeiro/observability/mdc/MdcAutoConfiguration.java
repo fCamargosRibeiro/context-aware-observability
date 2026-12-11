@@ -34,7 +34,7 @@ public class MdcAutoConfiguration {
     /** O nome do bean é o contrato com as integrações, que o injetam por {@code @Qualifier}. */
     @Bean
     ContextActivationListener contextAwareMdcProjection(ContextAwareProperties properties) {
-        return new MdcProjection(properties.correlation().mdcKey());
+        return new MdcProjection(properties.correlation().mdcKey(), properties.fields().keySet());
     }
 
     /**

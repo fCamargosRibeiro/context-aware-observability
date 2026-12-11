@@ -4,29 +4,49 @@ import io.github.fcamargosribeiro.observability.context.api.ContextActivationLis
 import io.github.fcamargosribeiro.observability.context.api.ExecutionContext;
 import org.slf4j.MDC;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
 /**
- * Projeta o Correlation ID do contexto ativo na chave configurada do MDC e, ao fechar o escopo, restaura o valor que a
- * chave tinha antes, ou a remove se estava ausente. Só altera a chave própria; nunca chama {@code MDC.clear()}
- * (ADR-0001).
+ * Projeta o Correlation ID e os campos declarados do contexto ativo no MDC: grava os presentes e remove os ausentes.
+ * Ao fechar o escopo, restaura o valor que cada uma dessas chaves tinha antes, ou a remove se estava ausente. Só
+ * altera as chaves próprias (a do Correlation ID e as dos campos declarados); nunca chama {@code MDC.clear()}
+ * (ADR-0001, RF-10 da SPEC-003).
  */
 final class MdcProjection implements ContextActivationListener {
 
-    private final String key;
+    private final String correlationKey;
 
-    MdcProjection(String key) {
-        this.key = key;
+    /** Os nomes dos campos declarados, que são também as chaves no MDC (RF-02 da SPEC-003). */
+    private final Set<String> fieldKeys;
+
+    MdcProjection(String correlationKey, Set<String> fieldKeys) {
+        this.correlationKey = correlationKey;
+        this.fieldKeys = Set.copyOf(fieldKeys);
     }
 
     @Override
     public Runnable onActivation(ExecutionContext activated) {
-        String previous = MDC.get(key);
-        activated.correlationId().ifPresentOrElse(id -> MDC.put(key, id), () -> MDC.remove(key));
-        return () -> {
-            if (previous == null) {
-                MDC.remove(key);
-            } else {
-                MDC.put(key, previous);
-            }
-        };
+        Map<String, String> previous = new HashMap<>();
+        project(correlationKey, activated.correlationId(), previous);
+        for (String fieldKey : fieldKeys) {
+            project(fieldKey, activated.field(fieldKey), previous);
+        }
+        return () -> previous.forEach(MdcProjection::restore);
+    }
+
+    private static void project(String key, Optional<String> value, Map<String, String> previous) {
+        previous.put(key, MDC.get(key));
+        value.ifPresentOrElse(present -> MDC.put(key, present), () -> MDC.remove(key));
+    }
+
+    private static void restore(String key, String previousValue) {
+        if (previousValue == null) {
+            MDC.remove(key);
+        } else {
+            MDC.put(key, previousValue);
+        }
     }
 }

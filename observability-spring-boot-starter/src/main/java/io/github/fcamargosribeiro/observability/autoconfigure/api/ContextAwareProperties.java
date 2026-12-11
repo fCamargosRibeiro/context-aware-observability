@@ -1,8 +1,10 @@
 package io.github.fcamargosribeiro.observability.autoconfigure.api;
 
+import io.github.fcamargosribeiro.observability.security.api.FieldPolicy;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -11,12 +13,23 @@ import java.util.Set;
  * @param enabled     Habilita o starter. Desligado, nenhum bean dele é registrado e as validações não rodam.
  * @param correlation Configuração do Correlation ID.
  * @param propagation Configuração da propagação de saída do Correlation ID.
+ * @param fields      Campos de contexto, pelo nome em kebab-case minúsculo, que é também a chave no MDC. Campo não
+ *                    declarado não é extraído.
  */
 @ConfigurationProperties("context-aware")
 public record ContextAwareProperties(
         @DefaultValue("true") boolean enabled,
         @DefaultValue Correlation correlation,
-        @DefaultValue Propagation propagation) {
+        @DefaultValue Propagation propagation,
+        @DefaultValue Map<String, Field> fields) {
+
+    /**
+     * @param header Header HTTP de onde o valor do campo é lido. Sem header, o campo vem do body, por
+     *               {@code @ContextField}.
+     * @param policy Como o valor aparece nos logs: ALLOW, MASK, HMAC ou DROP. Obrigatória.
+     */
+    public record Field(String header, FieldPolicy policy) {
+    }
 
     /**
      * @param enabled Propaga o Correlation ID do escopo ativo no header de correlação das chamadas feitas pelo

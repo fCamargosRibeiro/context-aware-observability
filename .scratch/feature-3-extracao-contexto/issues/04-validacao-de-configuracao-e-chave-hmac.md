@@ -37,3 +37,7 @@ Testes de inicialização com `WebApplicationContextRunner`, `ApplicationContext
 - [ ] `.\gradlew.bat check` executado com sucesso, com o comando e o resultado registrados abaixo
 
 ## Comments
+
+### 2026-12-11: nota da revisão do ticket 03
+
+Uma entrada de campo vazia no YAML (`context-aware.fields.foo:`, sem `header` nem `policy`) pode chegar ao bind como um `Field` nulo e, hoje, derrubar a inicialização com `NullPointerException` em `WebMvcCorrelationAutoConfiguration.headerFields`, sem nomear a propriedade. É um caso de "policy ausente" do CA-14: o teste do CA-14 deve cobri-lo, e a falha deve nomear a propriedade (`context-aware.fields.foo.policy`).

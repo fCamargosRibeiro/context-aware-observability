@@ -41,7 +41,9 @@ class ConfigurationMetadataTest {
                 "context-aware.correlation.mdc-key",
                 "context-aware.correlation.return-in-response",
                 "context-aware.correlation.trust-inbound",
-                "context-aware.propagation.enabled");
+                "context-aware.propagation.enabled",
+                // Ticket 03 da feature 3; tipo e descrição verificados pelo CA-20 da SPEC-003, no ticket 04.
+                "context-aware.fields");
         assertProperty(properties.get("context-aware.enabled"), "java.lang.Boolean", true);
         assertProperty(properties.get("context-aware.correlation.header"), "java.lang.String", "X-Correlation-Id");
         assertProperty(properties.get("context-aware.correlation.mdc-key"), "java.lang.String", "correlationId");
