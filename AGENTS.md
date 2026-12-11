@@ -27,6 +27,13 @@ Antes de projetar ou implementar, leia:
 - Linux / macOS: `./gradlew check`
 - Windows (PowerShell): `.\gradlew.bat check`
 
+**Prova por mutação.** Um teste novo que passa de primeira, sem o vermelho do TDD, ainda não provou nada. Prove-o com uma mutação manual:
+
+1. Altere de propósito o código de produção, quebrando o comportamento que o teste diz verificar.
+2. Rode o teste. Ele precisa falhar; se continuar verde, reforce o teste.
+3. Restaure o código original e rode de novo: tudo volta a passar.
+4. Registre no comentário do ticket a mutação aplicada e os testes que falharam.
+
 Specs e tickets ficam em `.scratch/` e são versionados. Não coloque `.scratch/` no `.gitignore`.
 
 ## Agent skills
