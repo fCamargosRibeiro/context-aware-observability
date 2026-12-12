@@ -126,6 +126,7 @@ O ID que entra no contexto já passou pela regra de formato do ADR-0005: na bord
 | 0008 | Correlation ID em chamadas do RestClient a destinos internos e terceiros |
 | 0009 | Propagar o Correlation ID do escopo ativo pelo `RestClient`, preservando o header explícito da aplicação; baggage W3C recebido é limitação aceita |
 | 0010 | Fechar um `ContextScope` desempilha os escopos internos e é idempotente; em outra thread, lança exceção |
+| 0011 | A política de campo é aplicada na extração, e o contexto só guarda valores protegidos |
 
 ## 8. Mapa de features
 
