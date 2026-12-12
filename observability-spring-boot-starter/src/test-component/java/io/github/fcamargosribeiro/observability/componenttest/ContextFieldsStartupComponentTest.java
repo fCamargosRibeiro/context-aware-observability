@@ -6,6 +6,7 @@ import io.github.fcamargosribeiro.observability.integration.restclient.RestClien
 import io.github.fcamargosribeiro.observability.integration.webmvc.WebMvcCorrelationAutoConfiguration;
 import io.github.fcamargosribeiro.observability.mdc.MdcAutoConfiguration;
 import io.github.fcamargosribeiro.observability.security.api.FieldPolicy;
+import io.github.fcamargosribeiro.observability.security.api.FieldProtector;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -14,8 +15,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.LazyInitializationBeanFactoryPostProcessor;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.FilteredClassLoader;
+import org.springframework.web.servlet.mvc.method.annotation.RequestBodyAdvice;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.MapPropertySource;
 
 import java.util.ArrayList;
@@ -327,7 +331,31 @@ class ContextFieldsStartupComponentTest {
     /** Os beans desta spec, pelo nome, além do filtro e da projeção da SPEC-001. */
     private static final List<String> SPEC_BEANS = List.of("contextAwareFieldPolicyConverter",
             "contextAwareFieldNameCollisionCheck", "contextAwareHmacKeyCheck", "contextAwareCorrelationFilter",
-            "contextAwareMdcProjection");
+            "contextAwareMdcProjection", "contextAwareBodyFieldAdvice");
+
+    // CA-17: com o starter ligado, cada bean da lista existe, para as verificações de ausência não passarem à toa
+    @Test
+    void givenStarterEnabled_whenContextStarts_thenItRegistersEverySpecBean() {
+        // when / then
+        runner.run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context.getBeanDefinitionNames()).containsAll(SPEC_BEANS);
+        });
+    }
+
+    // CA-17 (advice): numa aplicação servlet sem o Spring MVC, o filtro existe e o advice não é registrado
+    @Test
+    void givenServletApplicationWithoutSpringMvc_whenContextStarts_thenFilterIsRegisteredWithoutTheBodyAdvice() {
+        // given
+        var withoutSpringMvc = runner.withClassLoader(new FilteredClassLoader(RequestBodyAdvice.class));
+
+        // when / then
+        withoutSpringMvc.run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context.getBeanDefinitionNames()).contains("contextAwareCorrelationFilter")
+                    .doesNotContain("contextAwareBodyFieldAdvice");
+        });
+    }
 
     // CA-17: com o starter desligado, nenhum erro dos CAs 14 a 16 impede a inicialização
     @ParameterizedTest(name = "{0}")
@@ -381,6 +409,36 @@ class ContextFieldsStartupComponentTest {
         nonWeb.run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(context.getBeanDefinitionNames()).doesNotContainAnyElementsOf(SPEC_BEANS);
+        });
+    }
+
+    /** Uma aplicação com o próprio {@code FieldProtector}, injetado por tipo. */
+    @Configuration(proxyBeanMethods = false)
+    static class ApplicationFieldProtector {
+
+        @Bean
+        FieldProtector applicationProtector() {
+            return FieldProtector.withoutHmacKey();
+        }
+
+        @Bean
+        Object applicationProtectorConsumer(FieldProtector protector) {
+            return protector;
+        }
+    }
+
+    // O starter não registra um FieldProtector como bean: o da aplicação continua único para a injeção por tipo
+    @Test
+    void givenApplicationFieldProtectorInjectedByType_whenContextStarts_thenItStartsWithTheApplicationOne() {
+        // given
+        var withOwnProtector = runner.withUserConfiguration(ApplicationFieldProtector.class)
+                .withPropertyValues("context-aware.fields.end-to-end-id.policy=ALLOW");
+
+        // when / then
+        withOwnProtector.run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context.getBean("applicationProtectorConsumer"))
+                    .isSameAs(context.getBean("applicationProtector"));
         });
     }
 

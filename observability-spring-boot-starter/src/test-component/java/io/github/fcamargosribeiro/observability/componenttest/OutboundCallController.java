@@ -3,11 +3,14 @@ package io.github.fcamargosribeiro.observability.componenttest;
 import io.github.fcamargosribeiro.observability.componenttest.OutboundReceiverConfiguration.RecordingReceiver;
 import io.github.fcamargosribeiro.observability.context.api.ContextScope;
 import io.github.fcamargosribeiro.observability.context.api.ExecutionContext;
+import io.github.fcamargosribeiro.observability.extraction.api.ContextField;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.RestClient;
@@ -59,6 +62,17 @@ class OutboundCallController {
     @GetMapping("/probe/outbound")
     void outbound(@RequestParam("call") String callId) {
         LOG.info("outbound call");
+        restClient.get().uri(receiver.uriFor(callId)).retrieve().toBodilessEntity();
+    }
+
+    /** Body de prova com um campo de body (CA-19 da SPEC-003). */
+    record OutboundBody(@ContextField("end-to-end-id") String endToEndId) {
+    }
+
+    /** Lê o body, registra um evento e faz uma chamada ao destinatário (CA-19 da SPEC-003). */
+    @PostMapping("/probe/outbound/body")
+    void outboundWithBody(@RequestParam("call") String callId, @RequestBody OutboundBody body) {
+        LOG.info("outbound call with body");
         restClient.get().uri(receiver.uriFor(callId)).retrieve().toBodilessEntity();
     }
 

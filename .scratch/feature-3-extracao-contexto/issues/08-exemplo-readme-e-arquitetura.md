@@ -25,7 +25,7 @@
   - as falhas de inicialização;
   - que um campo é declarado no arquivo de configuração e que a variável de ambiente só o sobrepõe, com o comportamento verificado de uma variável para um campo que não está no arquivo (achado 5 da revisão do ticket 04);
   - o alerta para não anotar segredos;
-  - as limitações: variável de caminho, query string, records aninhados, coleções, formulário e multipart, e valores fora de `[A-Za-z0-9._-]` com `ALLOW` e `MASK`, para os quais se recomenda `HMAC`.
+  - as limitações: variável de caminho, query string, records aninhados, coleções, `@RequestBody` como `Optional` ou `HttpEntity` de um record (achado 6 da revisão do ticket 06), `@RequestBody` declarado como interface ou tipo abstrato cujo valor é um record (achado 4 da segunda revisão do ticket 06), formulário e multipart, e valores fora de `[A-Za-z0-9._-]` com `ALLOW` e `MASK`, para os quais se recomenda `HMAC`.
 - **`docs/architecture.md`:**
   - §4: `security` e `extraction` coerentes com os pacotes reais;
   - §5: fluxo da feature 3;

@@ -61,7 +61,7 @@ Pacote base: `io.github.fcamargosribeiro.observability`. **Cada linha é um paco
 | `autoconfigure` | starter | Propriedades e beans | Propriedades de configuração | 1 |
 | `propagation` | core | Decidir o que propagar (allowlist de identificadores de negócio e de destinos) | `PropagationPolicy` | 3 (adiado da 2 pela SPEC-002: a feature 2 propaga só o Correlation ID, a todos os destinos) |
 | `integration.restclient` | starter | Interceptor único do Correlation ID no `RestClient` do builder auto-configurado, com ou sem tracing | — (interno) | 2 |
-| `extraction` | core | `@ContextField` e mapeamento de headers | `ContextField` | 3 |
+| `extraction` | core | `@ContextField` e a leitura dos componentes anotados de um record, sem Spring: texto canônico dos tipos aceitos, `null` como ausente, records aninhados ignorados e cada componente não lido informado com o motivo, sem valor. Devolve o texto bruto; a política é aplicada pelo `api` de `security`. Os campos de header são lidos pelo filtro de `integration.webmvc` | `ContextField`, `ContextFieldReader`, `ContextFieldReading`, `ComponentIssue`, `IssueReason` | 3 |
 | `security` | core | `FieldPolicy` (`ALLOW`, `MASK`, `HMAC`, `DROP`), limites de tamanho e caracteres; valida o valor bruto (a regra de `ALLOW` e `MASK` vem do `api` de `correlation`) e só entrega um `ProtectedValue` pela aplicação de uma política (ADR-0011) | `FieldPolicy`, `FieldProtector`, `FieldProtection`, `ProtectedValue`, `FieldRejectionReason` | 3 |
 
 Regras:

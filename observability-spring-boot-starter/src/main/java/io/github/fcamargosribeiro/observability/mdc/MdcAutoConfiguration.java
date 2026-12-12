@@ -16,7 +16,6 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.core.env.Environment;
 import org.springframework.core.type.AnnotatedTypeMetadata;
 
-import java.util.Base64;
 import java.util.List;
 
 /**
@@ -37,9 +36,6 @@ public class MdcAutoConfiguration {
     private static final List<String> TRACING_MDC_KEYS = List.of("traceId", "spanId");
 
     private static final String HMAC_KEY = "context-aware.security.hmac.key";
-
-    /** A mesma exigência do core ({@code FieldProtector}), verificada aqui para falhar na inicialização. */
-    private static final int HMAC_MIN_KEY_BYTES = 32;
 
     /** O nome do bean é o contrato com as integrações, que o injetam por {@code @Qualifier}. */
     @Bean
@@ -106,35 +102,17 @@ public class MdcAutoConfiguration {
     /**
      * Recusa a inicialização se a chave do HMAC for exigida e estiver ausente, ou se estiver presente e não for Base64
      * padrão com pelo menos 32 bytes decodificados (RF-12 e RF-13 da SPEC-003). Uma chave presente é validada mesmo
-     * sem campo {@code HMAC}. Uma chave vazia ou só com espaços conta como ausente, e os espaços nas pontas são
-     * descartados antes de decodificar. A mensagem nunca traz a chave, e a falha não encadeia a exceção do
-     * decodificador.
+     * sem campo {@code HMAC}. A regra da chave (ausência, Base64 e tamanho) é a de
+     * {@link ContextAwareProperties.Hmac#decodedKey()}, a mesma usada para criar o protetor.
      */
     @Bean
     SmartInitializingSingleton contextAwareHmacKeyCheck(ContextAwareProperties properties) {
         return () -> {
-            // Espaços e quebras de linha nas pontas não fazem parte do Base64 (um segredo gravado com echo sem -n), e
-            // uma chave vazia ou só com espaços conta como ausente, como um valor vazio (RF-03).
-            String rawKey = properties.security().hmac().key();
-            String key = rawKey == null || rawKey.isBlank() ? null : rawKey.strip();
             boolean required = properties.fields().values().stream()
                     .anyMatch(field -> field.policy() == FieldPolicy.HMAC);
-            if (key == null) {
-                if (required) {
-                    throw new IllegalStateException(HMAC_KEY + " is required because a field uses the HMAC policy."
-                            + " Generate one with 'openssl rand -base64 32' and provide it through the environment.");
-                }
-                return;
-            }
-            byte[] decoded;
-            try {
-                decoded = Base64.getDecoder().decode(key);
-            } catch (IllegalArgumentException notBase64) {
-                throw new IllegalStateException(HMAC_KEY + " must be standard Base64");
-            }
-            if (decoded.length < HMAC_MIN_KEY_BYTES) {
-                throw new IllegalStateException(HMAC_KEY + " must have at least " + HMAC_MIN_KEY_BYTES
-                        + " bytes once decoded, but has " + decoded.length);
+            if (properties.security().hmac().decodedKey().isEmpty() && required) {
+                throw new IllegalStateException(HMAC_KEY + " is required because a field uses the HMAC policy."
+                        + " Generate one with 'openssl rand -base64 32' and provide it through the environment.");
             }
         };
     }

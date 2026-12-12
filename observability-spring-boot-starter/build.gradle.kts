@@ -55,6 +55,8 @@ testing {
                 implementation("org.springframework.boot:spring-boot-starter-webmvc-test")
                 // CA-09: cadeia real do Spring Security na aplicação de teste.
                 implementation("org.springframework.boot:spring-boot-starter-security")
+                // SPEC-003: o token CSRF dos POST de teste (csrf()), sem afrouxar a cadeia da suíte.
+                implementation("org.springframework.boot:spring-boot-starter-security-test")
                 // CA-16: Micrometer Tracing com o bridge OTel e a observação HTTP do Boot (spec, Further Notes).
                 implementation("io.micrometer:micrometer-tracing-bridge-otel")
                 implementation("org.springframework.boot:spring-boot-micrometer-tracing-opentelemetry")

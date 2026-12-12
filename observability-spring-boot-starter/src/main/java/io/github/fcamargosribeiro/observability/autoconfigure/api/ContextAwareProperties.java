@@ -5,8 +5,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -41,6 +43,37 @@ public record ContextAwareProperties(
      *            de arquivo versionado.
      */
     public record Hmac(String key) {
+
+        private static final String PROPERTY = "context-aware.security.hmac.key";
+
+        private static final int MIN_KEY_BYTES = 32;
+
+        /**
+         * A chave decodificada, validada pela regra do RF-13 da SPEC-003: Base64 padrão e pelo menos 32 bytes. Os
+         * espaços e quebras de linha nas pontas não fazem parte do Base64 (um segredo gravado com {@code echo} sem
+         * {@code -n}), e uma chave vazia ou só com espaços conta como ausente. Única fonte da regra: a verificação de
+         * inicialização e a criação do protetor usam este método.
+         *
+         * @return vazio se a chave estiver ausente
+         * @throws IllegalStateException se a chave estiver presente e for inválida; a mensagem nomeia a propriedade e
+         *                               nunca traz a chave, e a exceção do decodificador não é encadeada
+         */
+        public Optional<byte[]> decodedKey() {
+            if (key == null || key.isBlank()) {
+                return Optional.empty();
+            }
+            byte[] decoded;
+            try {
+                decoded = Base64.getDecoder().decode(key.strip());
+            } catch (IllegalArgumentException notBase64) {
+                throw new IllegalStateException(PROPERTY + " must be standard Base64");
+            }
+            if (decoded.length < MIN_KEY_BYTES) {
+                throw new IllegalStateException(PROPERTY + " must have at least " + MIN_KEY_BYTES
+                        + " bytes once decoded, but has " + decoded.length);
+            }
+            return Optional.of(decoded);
+        }
 
         /** Nunca mostra a chave (RF-13 da SPEC-003). */
         @Override

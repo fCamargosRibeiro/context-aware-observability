@@ -11,6 +11,7 @@ import io.github.fcamargosribeiro.observability.security.api.FieldProtector;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletRequest;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
@@ -33,6 +34,15 @@ import java.util.Map;
 class CorrelationFilter extends OncePerRequestFilter {
 
     private static final String RESOLVED_ID_ATTRIBUTE = CorrelationFilter.class.getName() + ".RESOLVED_ID";
+
+    /**
+     * Se o escopo da requisição está aberto em volta de quem pergunta: o atributo só existe depois que este filtro
+     * resolveu o ID, e o filtro só passa adiante dentro do escopo (no despacho {@code ERROR}, reaberto com o mesmo ID).
+     * Não depende do contexto atual, que a aplicação pode ter trocado por um escopo próprio.
+     */
+    static boolean isWithinRequestScope(ServletRequest request) {
+        return request.getAttribute(RESOLVED_ID_ATTRIBUTE) != null;
+    }
 
     /** Motivo do DEBUG de um header de campo repetido; os demais vêm de {@code FieldRejectionReason}. */
     private static final String REPEATED = "REPEATED";

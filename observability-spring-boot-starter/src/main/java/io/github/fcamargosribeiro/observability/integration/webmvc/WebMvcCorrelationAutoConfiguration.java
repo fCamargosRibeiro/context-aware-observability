@@ -4,10 +4,12 @@ import io.github.fcamargosribeiro.observability.autoconfigure.api.ContextAwarePr
 import io.github.fcamargosribeiro.observability.context.api.ContextActivationListener;
 import io.github.fcamargosribeiro.observability.correlation.api.CorrelationIdResolver;
 import io.github.fcamargosribeiro.observability.integration.webmvc.CorrelationFilter.HeaderField;
+import io.github.fcamargosribeiro.observability.security.api.FieldPolicy;
 import io.github.fcamargosribeiro.observability.security.api.FieldProtector;
 import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.context.properties.bind.Binder;
@@ -16,10 +18,12 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Condition;
 import org.springframework.context.annotation.ConditionContext;
 import org.springframework.context.annotation.Conditional;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 import org.springframework.core.type.AnnotatedTypeMetadata;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -40,18 +44,49 @@ public class WebMvcCorrelationAutoConfiguration {
     @Bean
     FilterRegistrationBean<CorrelationFilter> contextAwareCorrelationFilter(
             ContextAwareProperties properties,
-            // Pelo nome: ContextActivationListener é público, e a aplicação pode declarar os seus próprios beans.
+            // Pelo nome: ContextActivationListener é público, e a aplicação pode declarar os seus.
             @Qualifier("contextAwareMdcProjection") ContextActivationListener projection) {
         var correlation = properties.correlation();
         var filter = new CorrelationFilter(new CorrelationIdResolver(), projection, correlation.header(),
                 correlation.returnInResponse(), correlation.trustInbound(), headerFields(properties),
-                // A chave do HMAC chega com a validação de configuração (tickets 04 e 06 da feature 3).
-                FieldProtector.withoutHmacKey());
+                fieldProtector(properties));
         var registration = new FilterRegistrationBean<>(filter);
         registration.setOrder(FILTER_ORDER);
         // ERROR: o encaminhamento para a página de erro mantém o ID da requisição (CA-25). ASYNC fica fora (feature 5).
         registration.setDispatcherTypes(DispatcherType.REQUEST, DispatcherType.ERROR);
         return registration;
+    }
+
+    /**
+     * O advice dos campos de body, só com o Spring MVC no classpath: o starter compila contra ele, mas não o exige.
+     */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(name = "org.springframework.web.servlet.mvc.method.annotation.RequestBodyAdvice")
+    static class BodyFieldsConfiguration {
+
+        @Bean
+        ContextFieldBodyAdvice contextAwareBodyFieldAdvice(ContextAwareProperties properties) {
+            Map<String, FieldPolicy> bodyFields = properties.fields().entrySet().stream()
+                    .filter(field -> field.getValue().header() == null)
+                    .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, field -> field.getValue().policy()));
+            Set<String> droppedFields = properties.fields().entrySet().stream()
+                    .filter(field -> field.getValue().policy() == FieldPolicy.DROP)
+                    .map(Map.Entry::getKey)
+                    .collect(Collectors.toUnmodifiableSet());
+            return new ContextFieldBodyAdvice(bodyFields, headerFields(properties).keySet(), droppedFields,
+                    fieldProtector(properties));
+        }
+    }
+
+    /**
+     * O protetor dos campos de header e de body, com a chave do HMAC configurada (RF-07 e RF-13 da SPEC-003). A regra
+     * da chave é a de {@link ContextAwareProperties.Hmac#decodedKey()}, a mesma da verificação de inicialização. Não é
+     * bean: {@code FieldProtector} é público, e um bean do starter tornaria ambígua a injeção por tipo na aplicação.
+     */
+    private static FieldProtector fieldProtector(ContextAwareProperties properties) {
+        return properties.security().hmac().decodedKey()
+                .map(FieldProtector::withHmacKey)
+                .orElseGet(FieldProtector::withoutHmacKey);
     }
 
     /** Os campos declarados com {@code header}; os demais vêm do body. */
