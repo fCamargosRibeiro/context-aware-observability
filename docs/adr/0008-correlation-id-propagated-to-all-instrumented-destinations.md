@@ -16,3 +16,5 @@ Com `context-aware.propagation.enabled=false`, o starter não instala o intercep
 - **Allowlist de destinos com padrão "todos":** rejeitada. Só teria efeito sem o Micrometer; com ele, a restrição seria ignorada sem aviso.
 
 > **Nota (2026-12-03):** as duas rejeições acima se apoiavam no caminho do baggage. Com o interceptor único do ADR-0002 revisado, uma allowlist de destinos passou a ser tecnicamente viável. A decisão de enviar a todos os destinos continua valendo; a reavaliação dessas justificativas está pendente com o mantenedor.
+
+> **Nota (2026-12-12, com a SPEC-004, aceita em 2026-12-12):** reavaliação encerrada. A allowlist de destinos passa a existir, mas só para os campos de contexto (ADR-0012). O Correlation ID continua indo a todos os destinos, pelo motivo original: permitir que serviços e parceiros correlacionem o mesmo fluxo. As duas justificativas de rejeição acima, que dependiam do baggage, deixam de valer; a decisão se mantém pelo motivo do Correlation ID, não por limitação técnica.

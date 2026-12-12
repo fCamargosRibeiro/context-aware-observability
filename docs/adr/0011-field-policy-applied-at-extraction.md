@@ -24,3 +24,5 @@ No encaminhamento para a página de erro (despacho `ERROR`), o filtro reabre o e
 - Se a SPEC-004 precisar propagar o valor original de um campo, ela o lê da própria fonte, e não do contexto.
 - `context` passa a depender de `security.api`, sem ciclo: `security` não conhece `context`.
 - O atributo de requisição usado no despacho `ERROR` guarda só valores protegidos.
+
+> **Nota (2026-12-12, com a SPEC-004, aceita em 2026-12-12):** a primeira consequência fica encerrada. A SPEC-004 não propaga o valor original nem relê a fonte: só sai o valor protegido que está no contexto (ADR-0012).
