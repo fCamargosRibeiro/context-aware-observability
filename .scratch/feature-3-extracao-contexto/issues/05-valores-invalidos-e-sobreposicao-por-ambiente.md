@@ -12,7 +12,7 @@ A parte do CA-08 com campos de body (129 caracteres e CR/LF) fica no ticket 06.
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] CA-08 (header): um header `ALLOW` com espaço interno, o mesmo header em duas linhas e o mesmo header com dois valores separados por vírgula omitem o campo; o starter emite exatamente um DEBUG por campo omitido, com o nome do campo, o motivo e o Correlation ID; nenhum evento contém o valor recebido; a resposta é a do endpoint; header vazio e campo `DROP` não geram evento
 - [x] CA-18: com `end-to-end-id` `ALLOW` no arquivo e `CONTEXT_AWARE_FIELDS_END_TO_END_ID_POLICY=DROP` no ambiente, o campo não aparece em nenhum evento e nenhum outro campo é criado

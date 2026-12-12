@@ -13,7 +13,7 @@ Seam 1, com o servidor embarcado no CA-12 (como `CorrelationIdEmbeddedServerComp
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] CA-10: uma requisição com campos de header e de body e, em seguida, outra sem nenhum, num executor de 1 thread: a segunda não traz campo da primeira; um valor preexistente no MDC sob a chave de um campo declarado volta ao MDC depois de cada requisição, inclusive com exceção tratada e não tratada no endpoint
 - [x] CA-11: N requisições concorrentes, com barreira e timeout e sem `sleep`, cada uma com valores distintos de header e de body: cada evento do endpoint traz exatamente os valores da sua requisição

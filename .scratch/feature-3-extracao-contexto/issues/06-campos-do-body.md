@@ -28,7 +28,7 @@ O atributo da requisição para o despacho `ERROR` fica no ticket 07.
 
 **Blocked by:** 04, 05
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] CA-05: a extração do core devolve o texto canônico de cada tipo aceito, trata `null` como ausente, ignora o record aninhado e informa com motivo, sem valor, o tipo não suportado (`BigDecimal`), o nome repetido e os componentes que apontam para um campo de header ou para um nome não declarado
 - [x] CA-07: com campos de body `ALLOW`, `MASK` e `HMAC`, um componente sem anotação e um campo de header `HMAC`, o evento "antes do body" traz o código de referência do campo de header e nenhum campo do body; o evento do endpoint traz o valor `ALLOW`, a máscara e os códigos de referência; o componente sem anotação não aparece; nenhum evento contém o valor original dos campos `MASK` e `HMAC`

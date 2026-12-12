@@ -1,11 +1,11 @@
 Approved: 2026-12-11
-Status: ready-for-agent
+Status: done
 
 # SPEC-003: Extração segura de identificadores de negócio para os logs
 
 - **ID:** SPEC-003
 - **Feature:** 3, primeira parte (`docs/architecture.md` §8). A propagação desses identificadores é a SPEC-004 (F3.1).
-- **Status da spec:** aprovada pelo mantenedor em 2026-12-11.
+- **Status da spec:** CONCLUÍDA em 2026-12-12: os tickets 01 a 08 foram implementados, revisados e aceitos, e a revisão final (`review-final.md`) confirmou os 22 CAs, os 16 RFs e os 6 RNFs. Aprovada pelo mantenedor em 2026-12-11.
 - **ADRs relacionados:** ADR-0001, ADR-0003, ADR-0004 (acréscimo de 2026-12-10, aceito em 2026-12-11), ADR-0005, ADR-0006, ADR-0009, ADR-0010, ADR-0011 (aceito em 2026-12-11)
 - **Decisões de base:** `grilling.md` desta pasta (F3.1 a F3.24 e as premissas confirmadas)
 - **Depende de:** SPEC-001 e SPEC-002 (concluídas)

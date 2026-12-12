@@ -36,13 +36,13 @@
 
 **Blocked by:** 07
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] CA-21: core sem Spring, SLF4J ou transporte, sem ciclos, e `extraction` e `security` só usados pelo `api`, com a cobertura provada por mutação
-- [ ] CA-22: o `POST` do README mostra, na linha do endpoint, `channel-id` e `end-to-end-id` em claro, `pix-key` como `***` mais os 4 últimos caracteres e `payer-document` como o código de referência, e nenhuma linha da saída contém o documento nem a chave Pix em claro
-- [ ] README com todos os itens acima e saídas reais
-- [ ] `docs/architecture.md` §4, §5 e §9 e `GLOSSARY.md` atualizados
-- [ ] `.\gradlew.bat check` executado com sucesso, com o comando e o resultado registrados abaixo
+- [x] CA-21: core sem Spring, SLF4J ou transporte, sem ciclos, e `extraction` e `security` só usados pelo `api`, com a cobertura provada por mutação
+- [x] CA-22: o `POST` do README mostra, na linha do endpoint, `channel-id` e `end-to-end-id` em claro, `pix-key` como `***` mais os 4 últimos caracteres e `payer-document` como o código de referência, e nenhuma linha da saída contém o documento nem a chave Pix em claro
+- [x] README com todos os itens acima e saídas reais
+- [x] `docs/architecture.md` §4, §5 e §9 e `GLOSSARY.md` atualizados
+- [x] `.\gradlew.bat check` executado com sucesso, com o comando e o resultado registrados abaixo
 
 ## Comments
 
