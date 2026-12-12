@@ -16,7 +16,7 @@
   - o campo de header propagado por um serviço de borda como valor declarado pelo cliente;
   - as falhas de inicialização, com mensagens reais;
   - as limitações: clientes não cobertos, threads.
-- **`docs/architecture.md`:** §4, o componente `propagation` com o `api` real e `integration.restclient`; §5, o fluxo de saída dos campos; §7, o ADR-0012.
+- **`docs/architecture.md`:** §4, `integration.restclient` (a linha de `propagation` foi atualizada no ticket 02, por decisão do mantenedor em 2026-12-12); §5, o fluxo de saída dos campos; §7, o ADR-0012.
 - **CA-17:** a suíte de arquitetura cobre `propagation` sem regra nova; provar com uma mutação.
 - **RNF-02:** `grep` sem Pix, documento ou conta no código da biblioteca.
 

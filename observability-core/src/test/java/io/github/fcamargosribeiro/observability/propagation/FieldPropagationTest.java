@@ -15,6 +15,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -113,6 +114,34 @@ class FieldPropagationTest {
                 .hasMessageContaining("same outbound header");
     }
 
+    // RF-01: um nome de campo fora do kebab-case minúsculo nunca casaria com o contexto e é recusado
+    @Test
+    void givenFieldNameOutsideKebabCase_whenPropagationIsCreated_thenItIsRejected() {
+        // given
+        Map<String, String> outboundHeaders = Map.of("orderId", "X-Order-Id");
+
+        // when / then
+        assertThatThrownBy(() -> FieldPropagation.of(outboundHeaders, List.of(destination("http://localhost:8081"))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("kebab-case");
+    }
+
+    // Convenção do api do core: argumento nulo falha com a exceção que nomeia o argumento
+    @Test
+    void givenNullArguments_whenPropagationIsUsed_thenFailsNamingTheArgument() {
+        // given
+        FieldPropagation propagation = FieldPropagation.of(Map.of("order-id", "X-Order-Id"), List.of());
+        Map<String, String> headerWithNullValue = new HashMap<>();
+        headerWithNullValue.put("order-id", null);
+
+        // when / then
+        assertThatThrownBy(() -> FieldPropagation.of(null, List.of())).hasMessage("outboundHeaders");
+        assertThatThrownBy(() -> FieldPropagation.of(Map.of(), null)).hasMessage("destinations");
+        assertThatThrownBy(() -> FieldPropagation.of(headerWithNullValue, List.of())).hasMessage("outbound header of order-id");
+        assertThatThrownBy(() -> propagation.headersFor(null, URI.create("http://localhost:8081/a"))).hasMessage("context");
+        assertThatThrownBy(() -> propagation.headersFor(ExecutionContext.empty(), null)).hasMessage("target");
+    }
+
     // CA-02: casam a caixa do host, a porta padrão omitida ou explícita, a chamada com caminho, query e fragmento e o
     // IPv6 literal com outra caixa
     @ParameterizedTest(name = "{0} casa com {1}")
@@ -177,11 +206,19 @@ class FieldPropagationTest {
             "http://user:secret@my_host:8080|HAS_CREDENTIALS",
             "http://localhost:0|INVALID_PORT",
             "http://localhost:65536|INVALID_PORT",
+            "http://localhost:99999999999|INVALID_PORT",
+            "http://localhost:-5|INVALID_PORT",
+            "http://localhost:abc|INVALID_PORT",
+            "http://localhost:|INVALID_PORT",
+            "http://my_host:abc|INVALID_PORT",
+            "http://[fe80::1%25eth0]:8080|UNRECOGNIZED_HOST",
             "http://local host:8080|MALFORMED",
             "''|BLANK",
             "'   '|BLANK"
     })
     void givenInvalidEntry_whenItIsParsed_thenItIsRejectedWithTheReason(String entry, DestinationRejectionReason reason) {
+        // given: a entrada e o motivo esperado, pelos parâmetros
+
         // when
         DestinationParsing parsing = PropagationDestination.parse(entry);
 
@@ -191,8 +228,10 @@ class FieldPropagationTest {
 
     // CA-03: o caminho "/", um IPv6 literal entre colchetes e as portas nos limites da faixa são aceitos
     @ParameterizedTest(name = "\"{0}\" é aceita")
-    @CsvSource({"https://host/", "http://[::1]:8080", "http://localhost:1", "http://localhost:65535"})
-    void givenOriginWithRootPathOrIpv6Literal_whenItIsParsed_thenItIsAccepted(String entry) {
+    @CsvSource({"https://host/", "http://[::1]:8080", "http://[::1]", "http://localhost:1", "http://localhost:65535"})
+    void givenValidOriginAtTheEdgeOfTheRules_whenItIsParsed_thenItIsAccepted(String entry) {
+        // given: a entrada, pelo parâmetro (caminho "/", IPv6 literal, portas 1 e 65535)
+
         // when
         DestinationParsing parsing = PropagationDestination.parse(entry);
 
