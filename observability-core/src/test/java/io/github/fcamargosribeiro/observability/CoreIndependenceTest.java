@@ -8,7 +8,7 @@ import com.tngtech.archunit.lang.ArchRule;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 /**
- * CA-21 da SPEC-001 e CA-15 da SPEC-002: o core não depende de Spring, de SLF4J/MDC nem de APIs de transporte
+ * CA-21 da SPEC-001, CA-15 da SPEC-002 e CA-21 da SPEC-003: o core não depende de Spring, de SLF4J/MDC nem de APIs de transporte
  * (RNF-01, ADR-0001).
  * Esta suíte importa só as classes do core.
  */

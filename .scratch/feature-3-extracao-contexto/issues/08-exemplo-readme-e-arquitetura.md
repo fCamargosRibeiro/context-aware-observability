@@ -45,3 +45,62 @@
 - [ ] `.\gradlew.bat check` executado com sucesso, com o comando e o resultado registrados abaixo
 
 ## Comments
+
+### 2026-12-12: implementação
+
+Seams combinados com o mantenedor:
+- **Exemplo (CA-22):** `PaymentServiceComponentTest`, com uma chave fictícia como propriedade do teste (`@TestPropertySource`) e o código HMAC de referência calculado com `openssl`, fora da biblioteca (`09a2fc99613b0664f447bf48aeb37f33` para `12345678901`).
+- **ArchUnit (CA-21):** as suítes existentes `CoreIndependenceTest` e `ComponentBoundariesTest`, sem regra nova, só com a prova por mutação. O Javadoc das duas passou a citar o CA-21 da SPEC-003.
+- **README e documentação:** sem seam de teste. Saídas reais da execução do exemplo, com uma chave gerada só para cada execução (`openssl rand -base64 32` passado ao processo), nunca impressa nem gravada.
+
+O que mudou no exemplo:
+- `PixPaymentController` ganhou `POST /pix/payments` (202), com o record `PixPaymentRequest` (`end-to-end-id`, `payer-document` e `pix-key` anotados; `amount` sem anotação).
+- `application.properties` declara `channel-id` (header `X-Channel-Id`, `ALLOW`), `end-to-end-id` (`ALLOW`), `payer-document` (`HMAC`) e `pix-key` (`MASK`), e o formato de log ganhou as quatro chaves. A chave do HMAC não fica no arquivo.
+- O `GET` e o `account-service` não mudaram.
+- **Decisão do teste:** os dois serviços sobem na mesma JVM, e o Logback fica com o formato de quem inicia primeiro, o `account-service`. O teste o sobe com o `logging.pattern.console` do `payment-service`, lido do `application.properties`, sem alterar o `account-service`.
+
+Vermelho:
+- `givenSampleFieldConfiguration_whenReadmePostIsMade_thenEndpointLineShowsOnlyProtectedFieldValues` (CA-22): 404, porque o endpoint não existia.
+
+A verificação de que nenhuma linha contém o documento nem a chave Pix em claro foi provada por mutação, com o código restaurado depois:
+
+| Mutação | Testes que falharam |
+|---|---|
+| O endpoint registra `request.pixKey()` na mensagem | `givenSampleFieldConfiguration_whenReadmePostIsMade_...` |
+
+CA-21, provas por mutação, com o código restaurado e as classes temporárias apagadas depois:
+
+| Mutação | Testes que falharam |
+|---|---|
+| `java.net.http.HttpClient` referenciado em `ContextFieldReader` e em `FieldProtector` | `CoreIndependenceTest` (regra de transporte, 2 violações) |
+| Ciclo entre `security` e `extraction` (`FieldPolicy` ↔ `IssueReason`) | `ComponentBoundariesTest.noCyclesBetweenComponents` |
+| `ContextFieldReader` e `ContextFieldBodyAdvice` usando classes fora do `api` (`security.MutationSecurityInternal`, `extraction.MutationExtractionInternal`) | `ComponentBoundariesTest.componentsOnlyUseTheApiOfOtherComponents` (2 violações) |
+
+Spring e SLF4J não estão no classpath de compilação do core, então o próprio build impede essa dependência.
+
+**RNF-02:** a busca abaixo achou `(e.g. end-to-end-id)` na mensagem de nome de campo inválido de `ContextAwareProperties`, vinda do ticket 04. Mostrei o conflito ao mantenedor, que aprovou trocar o exemplo por `order-id`. Nenhum teste verificava o exemplo. Depois da troca, só restam falsos positivos ("contain" e o verbo "conta").
+
+```
+grep -rniE "pix|document|cpf|cnpj|conta|account|payer|payment|endtoend|end-to-end" observability-core/src/main observability-spring-boot-starter/src/main
+```
+
+README, com saídas reais:
+- seção nova "Campos de contexto": declaração e as duas fontes, as quatro políticas, o `POST` com a linha do endpoint, a correlação pelo código HMAC (mesmo pagador, mesmo código; outra chave, outro código), a chave do HMAC e a falha real sem ela, `DROP` por variável de ambiente, campos de header como valores declarados pelo cliente, campos do body só depois da leitura, valores inválidos, falhas de inicialização (com a mensagem real de `HASH`) e o alerta para não anotar segredos;
+- limitações: variável de caminho, query string, records aninhados, coleções e mapas, `Optional` e `HttpEntity`, interface ou tipo abstrato, formulário e multipart, e valores fora de `[A-Za-z0-9._-]` com `ALLOW` e `MASK`, com a recomendação de `HMAC`. A execução mostrou o caso: uma chave Pix de e-mail foi omitida com `MASK`;
+- os comandos de execução do `payment-service` passaram a passar a chave pelo ambiente, e a linha do `GET` foi recapturada com o formato de log novo;
+- propriedades, validação na inicialização e leitura dos campos pela API do core.
+
+**Variável de ambiente para um campo fora do arquivo (achado 5 da revisão do ticket 04), verificado:** a variável só sobrepõe um campo declarado. Com `CONTEXT_AWARE_FIELDS_END_TO_END_ID_POLICY=HASH`, a inicialização falha com as políticas aceitas. Com `CONTEXT_AWARE_FIELDS_ORDER_ID_POLICY=HASH` ou `CONTEXT_AWARE_FIELDS_TENANT_POLICY=HASH`, o `payment-service` sobe normalmente: nenhum campo é criado, sem aviso.
+
+`docs/architecture.md`:
+- §4: `security` e `extraction` conferidos com os pacotes reais, sem divergência. `mdc`, `integration.webmvc` e `autoconfigure` passaram a descrever o que ganharam na feature 3;
+- §5: novo "Fluxo dos campos de contexto (feature 3)";
+- §9: decisão 2 encerrada pela F3.11 e decisão 7 complementada pela F3.17.
+
+`GLOSSARY.md`: "Campo de contexto" e "Valor protegido" eram novos e foram acrescentados.
+
+```
+.\gradlew.bat check --rerun-tasks
+BUILD SUCCESSFUL in 23s
+408 testes (407 anteriores + 1 do CA-22), 0 falhas, 0 erros, 0 ignorados
+```

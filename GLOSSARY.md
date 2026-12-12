@@ -51,3 +51,11 @@ Serviço que só recebe chamadas de outros serviços confiáveis e, por isso, ma
 **Política de campo**:
 Regra que decide como um campo autorizado aparece em logs e propagação: `ALLOW`, `MASK`, `HMAC` ou `DROP`. Campo sem política não é extraído.
 _Avoid_: hash, anonimização
+
+**Campo de contexto**:
+Identificador de negócio declarado na configuração, com um nome e uma política de campo, que a biblioteca extrai de um header ou do body da requisição e guarda no contexto de execução. Campo não declarado não é extraído.
+_Avoid_: campo de log, tag, atributo MDC
+
+**Valor protegido**:
+O resultado de aplicar a política de campo a um valor validado: o próprio valor (`ALLOW`), a máscara (`MASK`) ou o código HMAC (`HMAC`). É o único valor de campo que o contexto de execução aceita; o valor original não fica guardado.
+_Avoid_: valor sanitizado, valor anonimizado, hash

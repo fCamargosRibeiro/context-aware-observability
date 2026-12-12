@@ -16,7 +16,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
 /**
- * CA-21 da SPEC-001 e CA-15 da SPEC-002: fronteiras entre componentes (CODING_STANDARDS §2), verificadas sobre o
+ * CA-21 da SPEC-001, CA-15 da SPEC-002 e CA-21 da SPEC-003: fronteiras entre componentes (CODING_STANDARDS §2), verificadas sobre o
  * core e o starter juntos.
  * Um componente é o pacote logo abaixo do pacote base; em {@code integration}, o subpacote seguinte.
  */

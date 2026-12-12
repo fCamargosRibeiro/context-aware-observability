@@ -102,7 +102,7 @@ public record ContextAwareProperties(
         String property = "context-aware.fields." + name;
         if (!FIELD_NAME.matcher(name).matches()) {
             throw new IllegalArgumentException(property
-                    + ": the field name must be lowercase kebab-case, starting with a letter (e.g. end-to-end-id)");
+                    + ": the field name must be lowercase kebab-case, starting with a letter (e.g. order-id)");
         }
         // Inclui a entrada vazia no YAML (context-aware.fields.foo:), que o binder entrega sem header nem política.
         if (field.policy() == null) {
