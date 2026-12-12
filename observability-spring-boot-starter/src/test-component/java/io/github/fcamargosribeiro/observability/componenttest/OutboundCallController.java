@@ -65,6 +65,13 @@ class OutboundCallController {
         restClient.get().uri(receiver.uriFor(callId)).retrieve().toBodilessEntity();
     }
 
+    /** Faz uma chamada ao mesmo destinatário por outra origem, {@code localhost} (CA-05 da SPEC-004). */
+    @GetMapping("/probe/outbound/other-origin")
+    void outboundToOtherOrigin(@RequestParam("call") String callId) {
+        LOG.info("outbound call to another origin");
+        restClient.get().uri(receiver.uriViaLocalhostFor(callId)).retrieve().toBodilessEntity();
+    }
+
     /** Body de prova com um campo de body (CA-19 da SPEC-003). */
     record OutboundBody(@ContextField("end-to-end-id") String endToEndId) {
     }

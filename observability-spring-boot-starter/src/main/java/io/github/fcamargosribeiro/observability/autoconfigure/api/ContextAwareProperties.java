@@ -6,6 +6,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -18,9 +19,11 @@ import java.util.stream.Collectors;
  *
  * @param enabled     Habilita o starter. Desligado, nenhum bean dele é registrado e as validações não rodam.
  * @param correlation Configuração do Correlation ID.
- * @param propagation Configuração da propagação de saída do Correlation ID.
+ * @param propagation Configuração da propagação de saída do Correlation ID e dos campos de contexto.
  * @param fields      Campos de contexto, pelo nome em kebab-case minúsculo, que é também a chave no MDC. Campo não
- *                    declarado não é extraído.
+ *                    declarado não é extraído. Cada campo tem header (opcional; sem ele, vem do body por
+ *                    {@code @ContextField}), policy (ALLOW, MASK, HMAC ou DROP) e outbound-header (opcional: o header
+ *                    em que o valor protegido segue para as origens de context-aware.propagation.field-destinations).
  * @param security    Segredos usados pelas políticas de campo.
  */
 @ConfigurationProperties("context-aware")
@@ -125,19 +128,25 @@ public record ContextAwareProperties(
     }
 
     /**
-     * @param header Header HTTP de onde o valor do campo é lido. Sem header, o campo vem do body, por
-     *               {@code @ContextField}.
-     * @param policy Como o valor aparece nos logs: ALLOW, MASK, HMAC ou DROP. Obrigatória.
+     * @param header         Header HTTP de onde o valor do campo é lido. Sem header, o campo vem do body, por
+     *                       {@code @ContextField}.
+     * @param policy         Como o valor aparece nos logs: ALLOW, MASK, HMAC ou DROP. Obrigatória.
+     * @param outboundHeader Header HTTP em que o valor protegido do campo segue nas chamadas do {@code RestClient} do
+     *                       builder auto-configurado, só para as origens de
+     *                       {@code context-aware.propagation.field-destinations}. Sem ele, o campo não sai do serviço.
      */
-    public record Field(String header, FieldPolicy policy) {
+    public record Field(String header, FieldPolicy policy, String outboundHeader) {
     }
 
     /**
-     * @param enabled Propaga o Correlation ID do escopo ativo no header de correlação das chamadas feitas pelo
-     *                {@code RestClient} do builder auto-configurado. Desligada, a verificação de colisão do header com o
-     *                baggage do tracing também não roda; a da chave do MDC continua.
+     * @param enabled           Propaga o Correlation ID do escopo ativo no header de correlação das chamadas feitas pelo
+     *                          {@code RestClient} do builder auto-configurado, e os campos com outbound-header.
+     *                          Desligada, a verificação de colisão do header com o baggage do tracing também não roda;
+     *                          a da chave do MDC continua.
+     * @param fieldDestinations Origens (esquema, host e porta, ex.: https://api.example:8443) que recebem os campos com
+     *                          outbound-header. Vazia por padrão: nenhum campo sai. Não se aplica ao Correlation ID.
      */
-    public record Propagation(@DefaultValue("true") boolean enabled) {
+    public record Propagation(@DefaultValue("true") boolean enabled, @DefaultValue List<String> fieldDestinations) {
     }
 
     /**

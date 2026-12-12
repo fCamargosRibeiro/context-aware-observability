@@ -42,6 +42,8 @@ class ConfigurationMetadataTest {
                 "context-aware.correlation.return-in-response",
                 "context-aware.correlation.trust-inbound",
                 "context-aware.propagation.enabled",
+                // CA-16 da SPEC-004
+                "context-aware.propagation.field-destinations",
                 // CA-20 da SPEC-003
                 "context-aware.fields",
                 "context-aware.security.hmac.key");
@@ -55,6 +57,9 @@ class ConfigurationMetadataTest {
                 "java.util.Map<java.lang.String,io.github.fcamargosribeiro.observability.autoconfigure.api.ContextAwareProperties$Field>",
                 null);
         assertProperty(properties.get("context-aware.security.hmac.key"), "java.lang.String", null);
+        assertProperty(properties.get("context-aware.propagation.field-destinations"),
+                "java.util.List<java.lang.String>", null);
+        assertThat(properties.get("context-aware.fields").getDescription()).contains("outbound-header");
     }
 
     private static void assertProperty(ConfigurationMetadataProperty property, String type, Object defaultValue) {

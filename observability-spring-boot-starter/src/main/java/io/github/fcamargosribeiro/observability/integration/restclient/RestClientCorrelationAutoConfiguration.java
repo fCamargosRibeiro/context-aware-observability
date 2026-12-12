@@ -1,6 +1,9 @@
 package io.github.fcamargosribeiro.observability.integration.restclient;
 
 import io.github.fcamargosribeiro.observability.autoconfigure.api.ContextAwareProperties;
+import io.github.fcamargosribeiro.observability.propagation.api.DestinationParsing;
+import io.github.fcamargosribeiro.observability.propagation.api.FieldPropagation;
+import io.github.fcamargosribeiro.observability.propagation.api.PropagationDestination;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -16,7 +19,9 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.core.env.Environment;
 import org.springframework.core.type.AnnotatedTypeMetadata;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Instala o interceptor de propagação do Correlation ID em cada {@code RestClient.Builder} auto-configurado pelo
@@ -39,8 +44,30 @@ public class RestClientCorrelationAutoConfiguration {
     /** O Boot aplica os customizadores uma vez a cada builder, que é de escopo protótipo. */
     @Bean
     RestClientCustomizer contextAwareCorrelationRestClientCustomizer(ContextAwareProperties properties) {
-        var interceptor = new CorrelationPropagationInterceptor(properties.correlation().header());
+        var interceptor = new CorrelationPropagationInterceptor(properties.correlation().header(),
+                fieldPropagation(properties));
         return builder -> builder.requestInterceptor(interceptor);
+    }
+
+    /**
+     * Os campos com {@code outbound-header} e a allowlist de destinos (SPEC-004). As validações de configuração com
+     * mensagem própria ficam no bind (ticket 06 da SPEC-004).
+     */
+    private static FieldPropagation fieldPropagation(ContextAwareProperties properties) {
+        Map<String, String> outboundHeaders = new HashMap<>();
+        properties.fields().forEach((name, field) -> {
+            if (field.outboundHeader() != null) {
+                outboundHeaders.put(name, field.outboundHeader());
+            }
+        });
+        List<PropagationDestination> destinations = properties.propagation().fieldDestinations().stream()
+                .map(entry -> switch (PropagationDestination.parse(entry)) {
+                    case DestinationParsing.Valid valid -> valid.destination();
+                    case DestinationParsing.Invalid invalid -> throw new IllegalStateException(
+                            "context-aware.propagation.field-destinations has an invalid origin: " + invalid.reason());
+                })
+                .toList();
+        return FieldPropagation.of(outboundHeaders, destinations);
     }
 
     /**

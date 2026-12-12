@@ -6,6 +6,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 
 import java.io.IOException;
+import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -16,8 +17,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Destinatário HTTP local das chamadas de saída (SPEC-002, seam 1): o {@link HttpServer} do JDK em
- * {@code 127.0.0.1}, porta efêmera, sem nada do starter. Registra todos os valores de todos os headers de cada
+ * Destinatário HTTP local das chamadas de saída (SPEC-002, seam 1): o {@link HttpServer} do JDK no endereço de
+ * loopback ({@code 127.0.0.1}, ou {@code ::1} quando a JVM prefere IPv6), porta efêmera, sem nada do starter. Registra todos os valores de todos os headers de cada
  * chamada recebida.
  * <p>
  * O destinatário vive enquanto o contexto de teste estiver em cache. Por isso cada teste chama
@@ -62,8 +63,30 @@ class OutboundReceiverConfiguration {
 
         /** Endereço para o qual a aplicação de teste faz a chamada identificada por {@code callId}. */
         URI uriFor(String callId) {
-            InetSocketAddress address = server.getAddress();
-            return URI.create("http://" + address.getHostString() + ":" + address.getPort() + CALLS_PATH + callId);
+            return URI.create(origin() + CALLS_PATH + callId);
+        }
+
+        /**
+         * O mesmo destinatário por outra origem (SPEC-004, RF-05): {@code localhost} em vez do IP, sem resolução de DNS
+         * na comparação da allowlist.
+         */
+        URI uriViaLocalhostFor(String callId) {
+            return URI.create("http://localhost:" + server.getAddress().getPort() + CALLS_PATH + callId);
+        }
+
+        /** A origem do destinatário, como entrada da allowlist de destinos dos campos (SPEC-004). */
+        String origin() {
+            return "http://" + hostLiteral() + ":" + server.getAddress().getPort();
+        }
+
+        /**
+         * O IP do destinatário como host de URI: um IPv6 vai entre colchetes (SPEC-004, RF-05). É sempre o endereço
+         * numérico, nunca {@code localhost}, para que {@link #uriViaLocalhostFor(String)} seja outra origem.
+         */
+        private String hostLiteral() {
+            InetAddress address = server.getAddress().getAddress();
+            String ip = address.getHostAddress();
+            return address instanceof Inet6Address ? "[" + ip + "]" : ip;
         }
 
         List<ReceivedCall> callsWith(String callId) {
