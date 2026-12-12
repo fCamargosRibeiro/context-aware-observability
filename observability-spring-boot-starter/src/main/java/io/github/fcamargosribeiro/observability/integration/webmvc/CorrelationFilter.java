@@ -33,15 +33,33 @@ import java.util.Map;
  */
 class CorrelationFilter extends OncePerRequestFilter {
 
-    private static final String RESOLVED_ID_ATTRIBUTE = CorrelationFilter.class.getName() + ".RESOLVED_ID";
+    /**
+     * O contexto da requisição, com o Correlation ID e os campos de header e de body: o despacho {@code ERROR} o
+     * reabre sem nova extração, validação nem diagnóstico (RF-11, ADR-0011). Só guarda valores já tratados pela
+     * política do campo; com {@code ALLOW}, é o valor recebido.
+     */
+    private static final String REQUEST_CONTEXT_ATTRIBUTE = CorrelationFilter.class.getName() + ".REQUEST_CONTEXT";
 
     /**
-     * Se o escopo da requisição está aberto em volta de quem pergunta: o atributo só existe depois que este filtro
-     * resolveu o ID, e o filtro só passa adiante dentro do escopo (no despacho {@code ERROR}, reaberto com o mesmo ID).
+     * Presente só enquanto este filtro mantém o escopo da requisição aberto. O contexto guardado continua na
+     * requisição depois que o filtro retorna, e um despacho {@code ASYNC}, em que o filtro não roda, o encontraria.
+     */
+    private static final String WITHIN_SCOPE_ATTRIBUTE = CorrelationFilter.class.getName() + ".WITHIN_SCOPE";
+
+    /**
+     * O contexto da requisição, ou {@code null} se o escopo da requisição não está aberto em volta de quem pergunta.
      * Não depende do contexto atual, que a aplicação pode ter trocado por um escopo próprio.
      */
-    static boolean isWithinRequestScope(ServletRequest request) {
-        return request.getAttribute(RESOLVED_ID_ATTRIBUTE) != null;
+    static ExecutionContext requestContext(ServletRequest request) {
+        if (request.getAttribute(WITHIN_SCOPE_ATTRIBUTE) == null) {
+            return null;
+        }
+        return request.getAttribute(REQUEST_CONTEXT_ATTRIBUTE) instanceof ExecutionContext context ? context : null;
+    }
+
+    /** Guarda o contexto da requisição com os campos do body, para o despacho {@code ERROR} (RF-11). */
+    static void rememberRequestContext(ServletRequest request, ExecutionContext context) {
+        request.setAttribute(REQUEST_CONTEXT_ATTRIBUTE, context);
     }
 
     /** Motivo do DEBUG de um header de campo repetido; os demais vêm de {@code FieldRejectionReason}. */
@@ -82,10 +100,22 @@ class CorrelationFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if (request.getDispatcherType() == DispatcherType.ERROR
-                && request.getAttribute(RESOLVED_ID_ATTRIBUTE) instanceof String resolvedId) {
-            // Mesmo ID da requisição original: sem resolver de novo e sem novo diagnóstico.
-            try (ContextScope scope = ExecutionContext.empty().withCorrelationId(resolvedId).open(projection)) {
+        try {
+            request.setAttribute(WITHIN_SCOPE_ATTRIBUTE, Boolean.TRUE);
+            filterWithinScope(request, response, chain);
+        } finally {
+            request.removeAttribute(WITHIN_SCOPE_ATTRIBUTE);
+        }
+    }
+
+    private void filterWithinScope(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        ExecutionContext original = request.getAttribute(REQUEST_CONTEXT_ATTRIBUTE) instanceof ExecutionContext saved
+                ? saved : null;
+        if (request.getDispatcherType() == DispatcherType.ERROR && original != null) {
+            // O contexto da requisição original, com os campos: sem resolver nem extrair de novo, sem novo diagnóstico.
+            String resolvedId = original.correlationId().orElseThrow();
+            try (ContextScope scope = original.open(projection)) {
                 // Repõe o header se algo o limpou antes do erro (ex.: response.reset()); o da aplicação prevalece.
                 if (returnInResponse && !response.isCommitted() && !response.containsHeader(header)) {
                     response.setHeader(header, resolvedId);
@@ -95,12 +125,12 @@ class CorrelationFilter extends OncePerRequestFilter {
             return;
         }
         CorrelationIdResolution resolution = resolver.resolve(receivedValues(request), trustInbound);
-        request.setAttribute(RESOLVED_ID_ATTRIBUTE, resolution.correlationId());
         String correlationId = resolution.correlationId();
 
         List<OmittedField> omitted = new ArrayList<>();
         ExecutionContext context =
                 withHeaderFields(ExecutionContext.empty().withCorrelationId(correlationId), request, omitted);
+        rememberRequestContext(request, context);
         try (ContextScope scope = context.open(projection)) {
             // Depois da projeção no MDC, para os diagnósticos saírem com o novo ID. Nunca registram o valor recebido.
             resolution.rejectionReason().ifPresent(reason ->

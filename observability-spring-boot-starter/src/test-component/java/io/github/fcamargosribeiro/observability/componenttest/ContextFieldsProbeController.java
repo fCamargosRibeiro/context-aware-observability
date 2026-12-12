@@ -1,17 +1,26 @@
 package io.github.fcamargosribeiro.observability.componenttest;
 
+import io.github.fcamargosribeiro.observability.context.api.ContextScope;
 import io.github.fcamargosribeiro.observability.context.api.ExecutionContext;
 import io.github.fcamargosribeiro.observability.extraction.api.ContextField;
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.test.context.TestComponent;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
 import java.util.Map;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Endpoints de prova da SPEC-003: registram um evento e devolvem os campos do contexto lidos pela API do core.
@@ -43,6 +52,76 @@ class ContextFieldsProbeController {
     Map<String, String> bodyFields(@RequestBody ProbeBody body) {
         LOG.info("body fields probe handled");
         return ExecutionContext.current().fields();
+    }
+
+    /**
+     * Encaminha a requisição, ainda com o body por ler, para {@code /probe/body-fields} num despacho {@code ASYNC} do
+     * contêiner, em que o filtro de correlação não roda.
+     */
+    @PostMapping("/probe/body-fields/async-dispatch")
+    void asyncDispatchToBodyFields(HttpServletRequest request) {
+        request.startAsync().dispatch("/probe/body-fields");
+    }
+
+    /** Só existe nos contextos que importam {@link ConcurrencyBarrierConfiguration} (CA-11). */
+    private final ObjectProvider<CyclicBarrier> concurrencyBarrier;
+
+    ContextFieldsProbeController(ObjectProvider<CyclicBarrier> concurrencyBarrier) {
+        this.concurrencyBarrier = concurrencyBarrier;
+    }
+
+    /**
+     * Lê o body, registra um evento, espera na barreira até todas as requisições concorrentes estarem aqui, registra
+     * outro evento e devolve os campos lidos pela API do core (CA-11).
+     */
+    @PostMapping("/probe/body-fields/concurrent")
+    Map<String, String> concurrentBodyFields(@RequestParam("n") int n, @RequestBody ProbeBody body)
+            throws Exception {
+        LOG.info("concurrent body request {} arrived", n);
+        concurrencyBarrier.getObject().await(10, TimeUnit.SECONDS);
+        LOG.info("concurrent body request {} resumed", n);
+        return ExecutionContext.current().fields();
+    }
+
+    /** Registra um evento antes, dentro e depois de um escopo aninhado aberto com um contexto vazio (CA-13). */
+    @PostMapping("/probe/body-fields/nested")
+    void nestedEmptyScope(@RequestBody ProbeBody body) {
+        LOG.info("before nested scope");
+        try (ContextScope scope = ExecutionContext.empty().open()) {
+            LOG.info("inside nested scope");
+        }
+        LOG.info("after nested scope");
+    }
+
+    /** Logger do {@code @ExceptionHandler} local, fora da hierarquia do logger do endpoint (CA-12). */
+    static final Logger HANDLER_LOG =
+            LoggerFactory.getLogger(ContextFieldsProbeController.class.getName() + "Handler");
+
+    /** Lê o body, registra um evento e lança uma exceção tratada pelo handler local ou não tratada (CAs 10 e 12). */
+    @PostMapping("/probe/body-fields/fail")
+    void bodyFieldsFail(@RequestBody ProbeBody body, @RequestParam("handled") boolean handled) {
+        LOG.info("body fields probe failing");
+        throw handled ? new HandledBodyProbeException() : new UnhandledBodyProbeException();
+    }
+
+    @ExceptionHandler(HandledBodyProbeException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    void handleBodyProbe() {
+        HANDLER_LOG.info("body probe exception handled");
+    }
+
+    /** Tratada só pelo handler local deste controller. */
+    static final class HandledBodyProbeException extends RuntimeException {
+        HandledBodyProbeException() {
+            super("falha planejada e tratada depois da leitura do body");
+        }
+    }
+
+    /** Sem tratamento: o contêiner encaminha a requisição para a página de erro. */
+    static final class UnhandledBodyProbeException extends RuntimeException {
+        UnhandledBodyProbeException() {
+            super("falha planejada e não tratada depois da leitura do body");
+        }
     }
 
     /** Body de prova com cada componente que não entra no contexto (CA-09). */

@@ -9,6 +9,7 @@ import io.github.fcamargosribeiro.observability.security.api.FieldProtection;
 import io.github.fcamargosribeiro.observability.security.api.FieldProtector;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.converter.HttpMessageConverter;
@@ -28,8 +29,8 @@ import java.util.Set;
  * <p>
  * Abre um escopo aninhado no escopo da requisição, com o contexto atual mais os campos do body, e não o fecha: o
  * fechamento do escopo do filtro de correlação o encerra (ADR-0010). Os listeners do escopo da requisição valem para
- * o aninhado, então o MDC passa a trazer os campos do body. Sem o escopo da requisição, reconhecido pelo atributo que o
- * filtro de correlação grava na requisição, nada é extraído. Nenhuma situação falha a requisição: cada campo omitido
+ * o aninhado, então o MDC passa a trazer os campos do body. Sem o escopo da requisição, reconhecido pela marca que o
+ * filtro de correlação mantém na requisição só enquanto o escopo está aberto, nada é extraído. Nenhuma situação falha a requisição: cada campo omitido
  * gera um DEBUG com o nome e o motivo, nunca o valor (RF-09).
  */
 @ControllerAdvice
@@ -66,8 +67,13 @@ final class ContextFieldBodyAdvice extends RequestBodyAdviceAdapter {
         // (ADR-0010). O contexto atual não serve de prova: a aplicação pode ter aberto um escopo próprio.
         if (!(body instanceof Record record)
                 // O inputMessage chega embrulhado pelo Spring MVC; a requisição vem da thread, pelo DispatcherServlet.
-                || !(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes)
-                || !CorrelationFilter.isWithinRequestScope(attributes.getRequest())) {
+                || !(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes)) {
+            return body;
+        }
+        HttpServletRequest request = attributes.getRequest();
+        // O do filtro, e não o atual: o despacho ERROR reabre a requisição, não um escopo próprio da aplicação (RF-11).
+        ExecutionContext requestContext = CorrelationFilter.requestContext(request);
+        if (requestContext == null) {
             return body;
         }
         ExecutionContext withFields = ExecutionContext.current();
@@ -76,11 +82,15 @@ final class ContextFieldBodyAdvice extends RequestBodyAdviceAdapter {
         for (Map.Entry<String, String> field : reading.values().entrySet()) {
             String name = field.getKey();
             switch (protector.protect(bodyFields.get(name), field.getValue())) {
-                case FieldProtection.Protected(var value) -> withFields = withFields.withField(name, value);
+                case FieldProtection.Protected(var value) -> {
+                    withFields = withFields.withField(name, value);
+                    requestContext = requestContext.withField(name, value);
+                }
                 case FieldProtection.Rejected(var reason) -> omitted.add(new OmittedField(name, reason.name()));
                 case FieldProtection.Absent() -> { }
             }
         }
+        CorrelationFilter.rememberRequestContext(request, requestContext);
         // Sem fechar: o escopo da requisição encerra este (ADR-0010).
         withFields.open();
         // Depois da abertura, para o DEBUG trazer o Correlation ID e os campos válidos (CA-08).
