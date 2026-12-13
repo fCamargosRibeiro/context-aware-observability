@@ -72,6 +72,19 @@ class OutboundCallController {
         restClient.get().uri(receiver.uriViaLocalhostFor(callId)).retrieve().toBodilessEntity();
     }
 
+    /**
+     * Faz uma chamada ao mesmo destinatário por outra origem, {@code localhost}, definindo o header {@code headerName}
+     * como {@code value} (CA-06 da SPEC-004).
+     */
+    @GetMapping("/probe/outbound/other-origin/explicit-header")
+    void outboundToOtherOriginWithHeader(@RequestParam("call") String callId,
+                                         @RequestParam("headerName") String headerName,
+                                         @RequestParam("value") String value) {
+        LOG.info("outbound call to another origin with an explicit header");
+        restClient.get().uri(receiver.uriViaLocalhostFor(callId)).header(headerName, value).retrieve()
+                .toBodilessEntity();
+    }
+
     /** Body de prova com um campo de body (CA-19 da SPEC-003). */
     record OutboundBody(@ContextField("end-to-end-id") String endToEndId) {
     }
